@@ -316,3 +316,31 @@ body {
 .goal-history{border-top:1px solid var(--border,rgba(255,255,255,.08));margin-top:14px;padding-top:12px;display:grid;gap:8px}
 .goal-history-row{display:flex;justify-content:space-between;align-items:center;gap:12px;font-size:.78rem;color:var(--muted,#9aabba)}
 .goal-history-row strong{color:var(--text,#f4f7fa);white-space:nowrap}
+
+
+/* Dashboard financial overview */
+.dashboard-wallet-panel,.dashboard-chart-panel,.dashboard-goals-panel{margin:15px 0}
+.dashboard-wallet-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:6px}
+.dashboard-wallet-grid article{display:grid;grid-template-columns:12px 1fr;align-items:center;column-gap:8px;row-gap:7px;padding:13px;background:var(--bg);border:1px solid var(--line);border-radius:12px;min-width:0}
+.dashboard-wallet-grid small{font-size:11px;color:var(--muted)}
+.dashboard-wallet-grid strong{grid-column:1/-1;font-size:15px;overflow-wrap:anywhere}
+.wallet-dot{width:9px;height:9px;border-radius:50%;display:inline-block}
+.cash-dot{background:#16a477}.bank-dot{background:#5794d1}.ewallet-dot{background:#a77ad0}
+.dashboard-asset-foot{display:flex;justify-content:space-between;gap:12px;padding-top:12px;margin-top:12px;border-top:1px solid var(--line);font-size:12px;color:var(--muted)}
+.dashboard-asset-foot strong{color:var(--text);white-space:nowrap}
+.dashboard-asset-foot.savings-asset{margin-top:8px;padding-top:8px;border-top:0}
+.dashboard-goals-list{display:grid;gap:15px}
+.dashboard-goal-row{padding:12px;background:var(--bg);border:1px solid var(--line);border-radius:12px}
+.dashboard-goal-top,.dashboard-goal-foot{display:flex;justify-content:space-between;gap:10px;align-items:center}
+.dashboard-goal-top strong{font-size:13px}.dashboard-goal-top span{font-size:12px;color:var(--accent);font-weight:800}
+.dashboard-goal-row .goal-progress{height:7px;margin:10px 0 7px}
+.dashboard-goal-foot{font-size:10px;color:var(--muted)}
+.dashboard-budget-row{margin:10px 0}
+.dashboard-budget-row:first-child{margin-top:0}
+#dashboardChart{display:block;width:100%;height:190px}
+@media(max-width:650px){
+ .dashboard-wallet-grid{grid-template-columns:1fr}
+ .dashboard-wallet-grid article{grid-template-columns:12px 1fr auto}
+ .dashboard-wallet-grid strong{grid-column:auto;font-size:13px}
+ .dashboard-asset-foot{font-size:11px}
+}

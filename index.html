@@ -4,7 +4,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#111827"><meta name="description" content="SisaBerapa — personal budget tracker">
 <link rel="manifest" href="manifest.json"><link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="style.css?v=3"><title>SisaBerapa</title>
+<link rel="stylesheet" href="style.css?v=4"><title>SisaBerapa</title>
 </head>
 <body>
 <div id="app">
@@ -14,8 +14,20 @@
 <nav class="tabs" aria-label="Navigasi"><button data-page="dashboard" class="active">Ringkasan</button><button data-page="wallets">Dompet</button><button data-page="transactions">Transaksi</button><button data-page="budget">Budget</button><button data-page="reports">Laporan</button><button data-page="more">Lainnya</button></nav>
 <section id="dashboard" class="page active">
 <div class="page-head"><div><p class="eyebrow">DASHBOARD</p><h1>Ringkasan keuangan</h1></div><button class="primary" id="quickAdd">＋ Transaksi</button></div>
-<div class="balance-card"><div class="muted-light">Total saldo semua dompet</div><div class="balance" id="totalBalance">Rp0</div><div class="balance-foot"><span id="monthSummary">Bulan ini</span><span id="syncStatus">● Lokal</span></div></div>
+<div class="balance-card"><div class="muted-light">Total kekayaan (dompet + tabungan)</div><div class="balance" id="totalBalance">Rp0</div><div class="balance-foot"><span id="monthSummary">Bulan ini</span><span id="syncStatus">● Lokal</span></div></div>
 <div class="stats-grid"><article class="stat"><span class="muted">Pemasukan bulan ini</span><strong class="positive" id="incomeTotal">Rp0</strong></article><article class="stat"><span class="muted">Pengeluaran bulan ini</span><strong class="negative" id="expenseTotal">Rp0</strong></article></div>
+<section class="panel dashboard-wallet-panel">
+  <div class="section-title"><h2>Saldo berdasarkan dompet</h2><button class="text-btn" data-goto="wallets">Kelola dompet</button></div>
+  <div class="dashboard-wallet-grid">
+    <article><span class="wallet-dot cash-dot"></span><small>Tunai</small><strong id="dashCashTotal">Rp0</strong></article>
+    <article><span class="wallet-dot bank-dot"></span><small>Bank</small><strong id="dashBankTotal">Rp0</strong></article>
+    <article><span class="wallet-dot ewallet-dot"></span><small>E-Wallet</small><strong id="dashEwalletTotal">Rp0</strong></article>
+  </div>
+  <div class="dashboard-asset-foot"><span>Total dana dalam dompet</span><strong id="dashWalletTotal">Rp0</strong></div>
+  <div class="dashboard-asset-foot savings-asset"><span>Termasuk tabungan teralokasi</span><strong id="dashSavingsTotal">Rp0</strong></div>
+</section>
+<section class="panel dashboard-chart-panel"><div class="section-title"><h2>Arus kas bulan ini</h2><span class="muted" id="dashNetLabel">Surplus Rp0</span></div><canvas id="dashboardChart" height="190" aria-label="Grafik pemasukan dan pengeluaran bulan ini"></canvas></section>
+<section class="panel dashboard-goals-panel"><div class="section-title"><h2>Target tabungan</h2><button class="text-btn" data-goto="goals">Lihat semua</button></div><div id="dashboardGoals" class="dashboard-goals-list"></div></section>
 <section class="panel"><div class="section-title"><h2>Anggaran berjalan</h2><button class="text-btn" data-goto="budget">Lihat semua</button></div><div id="budgetOverview" class="empty">Belum ada anggaran.</div></section>
 <section class="panel"><div class="section-title"><h2>Transaksi terbaru</h2><button class="text-btn" data-goto="transactions">Lihat semua</button></div><div id="recentList" class="list"></div></section>
 </section>

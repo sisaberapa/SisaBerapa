@@ -402,6 +402,7 @@ function render() {
   renderBudgets();
   renderWallets();
   renderGoals();
+  renderDashboardWidgets(tx);
 
   $("#reportMonth").value =
     $("#reportMonth").value || monthNow();
@@ -412,6 +413,101 @@ function render() {
 }
 
 // ==========================================
+
+// ==========================================
+// DASHBOARD WIDGETS
+// ==========================================
+
+function renderDashboardWidgets(monthTransactions = monthTx()) {
+  const groups = {
+    cash: data.wallets.filter(wallet => wallet.type === "cash"),
+    bank: data.wallets.filter(wallet => wallet.type === "bank"),
+    ewallet: data.wallets.filter(wallet => wallet.type === "ewallet")
+  };
+  const groupTotal = list => list.reduce((total, wallet) => total + walletBalance(wallet), 0);
+  const cash = groupTotal(groups.cash);
+  const bank = groupTotal(groups.bank);
+  const ewallet = groupTotal(groups.ewallet);
+  const walletTotal = cash + bank + ewallet;
+  const saved = data.goals.reduce((total, goal) => total + Math.max(0, Number(goal.saved || 0)), 0);
+  const income = sum(monthTransactions, "income");
+  const expense = sum(monthTransactions, "expense");
+  const net = income - expense;
+
+  $("#dashCashTotal").textContent = fmt(cash);
+  $("#dashBankTotal").textContent = fmt(bank);
+  $("#dashEwalletTotal").textContent = fmt(ewallet);
+  $("#dashWalletTotal").textContent = fmt(walletTotal);
+  $("#dashSavingsTotal").textContent = fmt(saved);
+  $("#dashNetLabel").textContent = `${net >= 0 ? "Surplus" : "Defisit"} ${fmt(Math.abs(net))}`;
+  $("#dashNetLabel").className = `muted ${net >= 0 ? "positive" : "negative"}`;
+
+  const goalHost = $("#dashboardGoals");
+  const activeGoals = data.goals.slice(0, 3);
+  goalHost.innerHTML = activeGoals.map(goal => {
+    const target = Math.max(0, Number(goal.target || 0));
+    const current = Math.max(0, Number(goal.saved || 0));
+    const pct = target > 0 ? Math.min(100, Math.round(current / target * 100)) : 0;
+    return `<div class="dashboard-goal-row">
+      <div class="dashboard-goal-top"><strong>${esc(goal.name || "Target tabungan")}</strong><span>${pct}%</span></div>
+      <div class="goal-progress"><span style="width:${pct}%"></span></div>
+      <div class="dashboard-goal-foot"><span>${fmt(current)} dari ${fmt(target)}</span><span>${fmt(Math.max(0, target - current))} lagi</span></div>
+    </div>`;
+  }).join("") || '<div class="empty">Belum ada target tabungan. Buat target pertamamu.</div>' ;
+
+  const budgetHost = $("#budgetOverview");
+  const currentBudgets = data.budgets.filter(budget => (budget.month || monthNow()) === monthNow()).slice(0, 3);
+  budgetHost.innerHTML = currentBudgets.map(budget => {
+    const spent = monthTransactions.filter(transaction => transaction.type === "expense" && transaction.category === budget.category)
+      .reduce((total, transaction) => total + Number(transaction.amount || 0), 0);
+    const limit = Math.max(0, Number(budget.limit || 0));
+    const pct = limit > 0 ? Math.min(100, Math.round(spent / limit * 100)) : 0;
+    return `<div class="dashboard-budget-row">
+      <div class="budget-top"><span>${esc(budget.category)}</span><span>${fmt(spent)} / ${fmt(limit)}</span></div>
+      <div class="bar"><span class="${spent > limit ? "over" : ""}" style="width:${pct}%"></span></div>
+      <div class="budget-foot"><span>${pct}% terpakai</span><span>Sisa ${fmt(Math.max(0, limit - spent))}</span></div>
+    </div>`;
+  }).join("") || '<div class="empty">Belum ada anggaran untuk bulan ini.</div>';
+
+  drawDashboardChart(income, expense);
+}
+
+function drawDashboardChart(income, expense) {
+  const canvas = $("#dashboardChart");
+  if (!canvas) return;
+  const width = Math.max(240, canvas.clientWidth || 600);
+  const height = 190;
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = width * dpr;
+  canvas.height = height * dpr;
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, width, height);
+  const max = Math.max(income, expense, 1);
+  const bars = [
+    { label: "Pemasukan", value: income, color: "#16a477" },
+    { label: "Pengeluaran", value: expense, color: "#df626c" }
+  ];
+  const barWidth = Math.min(110, width * 0.22);
+  const centers = [width * 0.30, width * 0.70];
+  bars.forEach((bar, index) => {
+    const barHeight = bar.value > 0 ? Math.max(4, bar.value / max * 112) : 0;
+    const x = centers[index] - barWidth / 2;
+    const y = 139 - barHeight;
+    ctx.fillStyle = bar.color;
+    if (barHeight > 0) {
+      ctx.beginPath();
+      ctx.roundRect(x, y, barWidth, barHeight, 7);
+      ctx.fill();
+    }
+    ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue("--text").trim() || "#f4f7fa";
+    ctx.font = "600 11px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(bar.value ? fmt(bar.value) : "Rp0", centers[index], Math.max(15, y - 9));
+    ctx.font = "12px sans-serif";
+    ctx.fillText(bar.label, centers[index], 166);
+  });
+}
 
 // ==========================================
 // SAVING GOALS PAGE
