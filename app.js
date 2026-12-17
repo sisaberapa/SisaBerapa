@@ -531,26 +531,51 @@ function renderDashboardWidgets(
     </div>`;
   }).join("") || '<div class="empty">Belum ada target tabungan. Buat target pertamamu.</div>' ;
 
-  const budgetHost = $("#budgetOverview");
-  const currentBudgets = data.budgets
+  
+const budgetHost = $("#budgetOverview");
+const currentBudgets = data.budgets
   .filter(budget => (budget.month || monthNow()) === selectedMonth)
   .slice(0, 3);
-  budgetHost.innerHTML = currentBudgets.map(budget => {
-    const spent = monthTransactions.filter(transaction => transaction.type === "expense" && transaction.category === budget.category)
-      .reduce((total, transaction) => total + Number(transaction.amount || 0), 0);
-    const limit = Math.max(0, Number(budget.limit || 0));
-    const pct = limit > 0 ? Math.min(100, Math.round(spent / limit * 100)) : 0;
-    return `<div class="dashboard-budget-row">
-      <div class="budget-top"><span>${esc(budget.category)}</span><span>${fmt(spent)} / ${fmt(limit)}</span></div>
-      <div class="bar"><span class="${spent > limit ? "over" : ""}" style="width:${pct}%"></span></div>
-      <div class="budget-foot"><span>${pct}% terpakai</span><span>Sisa ${fmt(Math.max(0, limit - spent))}</span></div>
-    </div>`;
-  }).join("") || '<div class="empty">Belum ada anggaran untuk bulan ini.</div>';
 
- 
+budgetHost.innerHTML = currentBudgets.map(budget => {
+  const spent = monthTransactions
+    .filter(transaction =>
+      transaction.type === "expense" &&
+      transaction.category === budget.category
+    )
+    .reduce((total, transaction) =>
+      total + Number(transaction.amount || 0), 0);
+
+  const limit = Math.max(0, Number(budget.limit || 0));
+  const usagePct = limit > 0 ? Math.round(spent / limit * 100) : 0;
+  const barPct = Math.min(100, usagePct);
+
+  const warning = usagePct >= 100
+    ? `<div style="margin-top:7px;color:#df626c;font-size:12px;font-weight:600;">⚠ Anggaran terlampaui ${fmt(spent - limit)}.</div>`
+    : usagePct >= 80
+      ? `<div style="margin-top:7px;color:#e5a64b;font-size:12px;font-weight:600;">⚠ Perhatian, anggaran sudah terpakai ${usagePct}%.</div>`
+      : "";
+
+  return `<div class="dashboard-budget-row">
+    <div class="budget-top">
+      <span>${esc(budget.category)}</span>
+      <span>${fmt(spent)} / ${fmt(limit)}</span>
+    </div>
+    <div class="bar">
+      <span class="${spent > limit ? "over" : ""}" style="width:${barPct}%"></span>
+    </div>
+    <div class="budget-foot">
+      <span>${usagePct}% terpakai</span>
+      <span>Sisa ${fmt(Math.max(0, limit - spent))}</span>
+    </div>
+    ${warning}
+  </div>`;
+}).join("") || '<div class="empty">Belum ada anggaran untuk bulan ini.</div>';
+
 drawDashboardChart(income, expense);
 renderDashboardCategoryBreakdown(monthTransactions, selectedMonth);
 renderDashboardTrend(selectedMonth);
+renderDashboardComparison(selectedMonth);
 
 }
 
@@ -688,6 +713,96 @@ function renderDashboardTrend(selectedMonth) {
   });
 }
 
+function renderDashboardComparison(selectedMonth) {
+  const trendPanel = $("#dashboardTrendPanel");
+  if (!trendPanel) return;
+
+  let panel = $("#dashboardComparisonPanel");
+
+  if (!panel) {
+    trendPanel.insertAdjacentHTML("afterend", `
+      <section class="panel" id="dashboardComparisonPanel"
+        style="margin-top:14px;padding:18px;">
+        <div class="section-title">
+          <h2>Perbandingan dengan bulan sebelumnya</h2>
+          <p class="muted" id="dashboardComparisonRange"></p>
+        </div>
+        <div id="dashboardComparisonContent"
+          style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin-top:12px;">
+        </div>
+      </section>
+    `);
+    panel = $("#dashboardComparisonPanel");
+  }
+
+  const [year, month] = selectedMonth.split("-").map(Number);
+  const previousDate = new Date(year, month - 2, 1);
+  const previousMonth =
+    `${previousDate.getFullYear()}-${String(previousDate.getMonth() + 1).padStart(2, "0")}`;
+
+  const currentTx = monthTx(selectedMonth);
+  const previousTx = monthTx(previousMonth);
+
+  const currentIncome = sum(currentTx, "income");
+  const previousIncome = sum(previousTx, "income");
+  const currentExpense = sum(currentTx, "expense");
+  const previousExpense = sum(previousTx, "expense");
+
+  const monthLabel = key => {
+    const [y, m] = key.split("-").map(Number);
+    return new Date(y, m - 1, 1)
+      .toLocaleDateString("id-ID", {
+        month: "long",
+        year: "numeric"
+      });
+  };
+
+  $("#dashboardComparisonRange").textContent =
+    `${monthLabel(selectedMonth)} dibanding ${monthLabel(previousMonth)}`;
+
+  const metric = (label, current, previous, expenseMetric = false) => {
+    const difference = current - previous;
+    const improved = expenseMetric
+      ? difference <= 0
+      : difference >= 0;
+
+    const color = difference === 0
+      ? "var(--muted)"
+      : improved ? "#16a477" : "#df626c";
+
+    const direction = difference > 0
+      ? "Naik"
+      : difference < 0 ? "Turun" : "Tetap";
+
+    const percent = previous > 0
+      ? `${Math.round(Math.abs(difference) / previous * 100)}%`
+      : current > 0 ? "—" : "0%";
+
+    const comparisonText = previous === 0 && current > 0
+      ? "Belum ada data bulan sebelumnya"
+      : `${direction} ${percent} (${fmt(Math.abs(difference))})`;
+
+    return `
+      <article style="padding:14px;border:1px solid var(--border);border-radius:12px;background:var(--panel);">
+        <small class="muted">${label}</small>
+        <strong style="display:block;font-size:19px;margin:6px 0;">
+          ${fmt(current)}
+        </strong>
+        <span style="font-size:12px;color:${color};font-weight:600;">
+          ${comparisonText}
+        </span>
+        <small class="muted" style="display:block;margin-top:5px;">
+          Bulan sebelumnya: ${fmt(previous)}
+        </small>
+      </article>
+    `;
+  };
+
+  $("#dashboardComparisonContent").innerHTML =
+    metric("Pemasukan", currentIncome, previousIncome) +
+    metric("Pengeluaran", currentExpense, previousExpense, true);
+}
+
 function renderDashboardCategoryBreakdown(monthTransactions, selectedMonth) {
   const canvas = $("#dashboardChart");
   if (!canvas) return;
@@ -770,22 +885,27 @@ function renderDashboardCategoryBreakdown(monthTransactions, selectedMonth) {
     return `${palette[index % palette.length]} ${start.toFixed(2)}% ${current.toFixed(2)}%`;
   });
 
-  const legend = entries.map(([category, amount], index) => {
-    const percentage = Math.round(amount / total * 100);
+ 
+const legend = entries.map(([category, amount], index) => {
+  const percentage = Math.round(amount / total * 100);
 
-    return `
-      <div style="display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px;padding:9px 0;border-bottom:1px solid var(--border);">
-        <div style="display:flex;align-items:center;gap:9px;min-width:0;">
-          <span style="width:10px;height:10px;flex:0 0 10px;border-radius:50%;background:${palette[index % palette.length]};"></span>
-          <span style="overflow-wrap:anywhere;">${esc(category)}</span>
-        </div>
-        <div style="text-align:right;white-space:nowrap;">
-          <strong>${fmt(amount)}</strong>
-          <small class="muted" style="display:block;">${percentage}%</small>
-        </div>
+  const largestTag = index === 0
+    ? '<span style="margin-left:6px;padding:3px 7px;border-radius:20px;background:rgba(22,164,119,.15);color:#16a477;font-size:10px;font-weight:700;">TERBESAR</span>'
+    : "";
+
+  return `
+    <div style="display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px;padding:9px 0;border-bottom:1px solid var(--border);">
+      <div style="display:flex;align-items:center;gap:9px;min-width:0;flex-wrap:wrap;">
+        <span style="width:10px;height:10px;flex:0 0 10px;border-radius:50%;background:${palette[index % palette.length]};"></span>
+        <span style="overflow-wrap:anywhere;">${esc(category)}</span>${largestTag}
       </div>
-    `;
-  }).join("");
+      <div style="text-align:right;white-space:nowrap;">
+        <strong>${fmt(amount)}</strong>
+        <small class="muted" style="display:block;">${percentage}%</small>
+      </div>
+    </div>
+  `;
+}).join("");
 
   $("#dashboardCategoryContent").innerHTML = `
     <div role="img" aria-label="Grafik donat pengeluaran berdasarkan kategori"
