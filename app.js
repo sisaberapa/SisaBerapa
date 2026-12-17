@@ -96,6 +96,8 @@ let modalAction = null;
 let activePage = "dashboard";
 let selectedWalletId = null;
 let dashboardMonth = monthNow();
+let transactionMonth = monthNow();
+let budgetMonth = monthNow();
 
 function saveLocal() {
   localStorage.setItem("sisaberapa", JSON.stringify(data));
@@ -284,17 +286,24 @@ function walletBalance(wallet) {
   return openingBalance + transactionBalance + goalBalance;
 }
 
-function totalBalance() {
-  const walletTotal = data.wallets.reduce(
+
+function walletTotalBalance() {
+  return data.wallets.reduce(
     (total, wallet) => total + walletBalance(wallet),
     0
   );
-  const savedGoalsTotal = data.goals.reduce(
-    (total, goal) => total + Math.max(0, Number(goal.saved || 0)),
+}
+
+function savingsTotalBalance() {
+  return data.goals.reduce(
+    (total, goal) =>
+      total + Math.max(0, Number(goal.saved || 0)),
     0
   );
-  // Dana yang dialokasikan ke target tetap bagian dari total kekayaan.
-  return walletTotal + savedGoalsTotal;
+}
+
+function totalBalance() {
+  return walletTotalBalance() + savingsTotalBalance();
 }
 
 function walletSelectField(label, name, selectedId) {
@@ -405,13 +414,67 @@ function ensureDashboardPeriodControl() {
     control.value = dashboardMonth;
   }
 }
+
+
+function ensurePagePeriodControls() {
+  const txPage = $("#transactions");
+  const txFilters = txPage?.querySelector(".filters");
+
+  if (txFilters && !$("#txMonth")) {
+    txFilters.insertAdjacentHTML("beforeend", `
+      <label style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        <span class="muted">Bulan</span>
+        <input id="txMonth" type="month" style="max-width:190px;">
+      </label>
+    `);
+
+    $("#txMonth").value = transactionMonth;
+
+    $("#txMonth").addEventListener("change", () => {
+      transactionMonth = $("#txMonth").value || monthNow();
+      render();
+    });
+  }
+
+  if (txPage && !$("#txMonthSummary")) {
+    const list = $("#transactionList");
+    if (list) {
+      list.insertAdjacentHTML(
+        "beforebegin",
+        '<div id="txMonthSummary" class="stats-grid" style="margin:12px 0;"></div>'
+      );
+    }
+  }
+
+  const budgetPage = $("#budget");
+  const budgetHead = budgetPage?.querySelector(".page-head");
+
+  if (budgetHead && !$("#budgetMonth")) {
+    budgetHead.insertAdjacentHTML("afterend", `
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px;padding:12px 14px;border:1px solid var(--border);border-radius:14px;background:var(--panel);">
+        <label for="budgetMonth">Periode anggaran</label>
+        <input id="budgetMonth" type="month" style="max-width:190px;">
+      </div>
+      <div id="budgetMonthSummary" class="stats-grid" style="margin-bottom:14px;"></div>
+    `);
+
+    $("#budgetMonth").value = budgetMonth;
+
+    $("#budgetMonth").addEventListener("change", () => {
+      budgetMonth = $("#budgetMonth").value || monthNow();
+      render();
+    });
+  }
+}
+
 // ==========================================
 // RENDER DASHBOARD
 // ==========================================
 
 function render() {
   ensureDashboardPeriodControl();
-
+ensurePagePeriodControls();
+  
   const selectedMonth = dashboardMonth || monthNow();
   const tx = monthTx(selectedMonth);
 
@@ -445,6 +508,28 @@ updateDashboardPeriodLabels(periodLabel);
   $("#transactionList").innerHTML =
     filterTx().map(t => txHtml(t, true)).join("") ||
     '<div class="empty">Belum ada transaksi.</div>';
+
+const txMonthData = monthTx(transactionMonth);
+const txSummary = $("#txMonthSummary");
+
+if (txSummary) {
+  const label = new Date(`${transactionMonth}-01T00:00:00`)
+    .toLocaleDateString("id-ID", {
+      month: "long",
+      year: "numeric"
+    });
+
+  txSummary.innerHTML = `
+    <article class="stat">
+      <span class="muted">Pemasukan ${label}</span>
+      <strong class="positive">${fmt(sum(txMonthData, "income"))}</strong>
+    </article>
+    <article class="stat">
+      <span class="muted">Pengeluaran ${label}</span>
+      <strong class="negative">${fmt(sum(txMonthData, "expense"))}</strong>
+    </article>
+  `;
+}
 
   renderBudgets();
   renderWallets();
@@ -1143,7 +1228,7 @@ function renderWallets() {
   const groupTotal = list =>
     list.reduce((total, wallet) => total + walletBalance(wallet), 0);
 
-  $("#walletTotal").textContent = fmt(totalBalance());
+$("#walletTotal").textContent = fmt(walletTotalBalance());
   $("#walletCount").textContent = `${data.wallets.length} dompet aktif`;
   $("#cashTotal").textContent = fmt(groupTotal(groups.cash));
   $("#bankTotal").textContent = fmt(groupTotal(groups.bank));
@@ -1547,12 +1632,14 @@ function esc(value = "") {
 // TRANSACTION FILTER
 // ==========================================
 
+
 function filterTx() {
   const q = $("#txSearch").value.toLowerCase();
   const filter = $("#txFilter").value;
 
   return data.transactions
     .filter(t =>
+      (t.date || "").startsWith(transactionMonth) &&
       (filter === "all" || t.type === filter) &&
       (`${t.title} ${t.category || ""} ${walletName(t.walletId)}`
         .toLowerCase()
@@ -1560,6 +1647,7 @@ function filterTx() {
     )
     .sort((a, b) => b.date.localeCompare(a.date));
 }
+
 
 $("#txSearch").oninput = () => {
   $("#transactionList").innerHTML =
@@ -1749,79 +1837,120 @@ $("#addWalletBtn").onclick = () => openFeature("wallet");
 // BUDGET SYSTEM
 // ==========================================
 
+
 function renderBudgets() {
   const host = $("#budgetList");
   const overview = $("#budgetOverview");
 
-  const html = data.budgets.map(b => {
-    const spent = data.transactions
-      .filter(t =>
-        t.type === "expense" &&
-        t.category === b.category &&
-        t.date?.startsWith(b.month || monthNow())
-      )
-      .reduce((a, t) => a + Number(t.amount), 0);
+  const selected = data.budgets.filter(
+    b => (b.month || monthNow()) === budgetMonth
+  );
 
-    const pct = b.limit > 0
-      ? Math.min(100, Math.round(spent / b.limit * 100))
+  const selectedTx = monthTx(budgetMonth);
+
+  const spentFor = budget => selectedTx
+    .filter(t =>
+      t.type === "expense" &&
+      t.category === budget.category
+    )
+    .reduce((total, t) => total + Number(t.amount || 0), 0);
+
+  const totalLimit = selected.reduce(
+    (total, b) => total + Number(b.limit || 0), 0
+  );
+
+  const totalSpent = selected.reduce(
+    (total, b) => total + spentFor(b), 0
+  );
+
+  const summary = $("#budgetMonthSummary");
+
+  if (summary) {
+    summary.innerHTML = `
+      <article class="stat">
+        <span class="muted">Total anggaran</span>
+        <strong>${fmt(totalLimit)}</strong>
+      </article>
+      <article class="stat">
+        <span class="muted">Total terpakai</span>
+        <strong class="negative">${fmt(totalSpent)}</strong>
+      </article>
+    `;
+  }
+
+  host.innerHTML = selected.map(b => {
+    const spent = spentFor(b);
+    const limit = Number(b.limit || 0);
+    const pct = limit > 0
+      ? Math.round(spent / limit * 100)
       : 0;
+
+    const warning = pct >= 100
+      ? `<p style="color:#df626c;">⚠ Anggaran terlampaui.</p>`
+      : pct >= 80
+        ? `<p style="color:#e5a64b;">⚠ Anggaran sudah terpakai ${pct}%.</p>`
+        : "";
 
     return `
       <article class="budget-item">
         <div class="budget-top">
           <span>${esc(b.category)}</span>
-          <span>${fmt(spent)} / ${fmt(b.limit)}</span>
+          <span>${fmt(spent)} / ${fmt(limit)}</span>
         </div>
 
         <div class="bar">
           <span
-            class="${spent > b.limit ? "over" : ""}"
-            style="width:${pct}%"
+            class="${spent > limit ? "over" : ""}"
+            style="width:${Math.min(100, pct)}%"
           ></span>
         </div>
 
         <div class="budget-foot">
           <span>${pct}% terpakai</span>
-          <span>Sisa ${fmt(Math.max(0, b.limit - spent))}</span>
+          <span>Sisa ${fmt(Math.max(0, limit - spent))}</span>
         </div>
+        ${warning}
       </article>
     `;
-  }).join("");
-
-  host.innerHTML = html ||
-    '<div class="panel empty">Belum ada budget. Tambahkan batas pengeluaran kategori.</div>';
-
-  overview.innerHTML = data.budgets.slice(0, 3).map(b => {
-    const spent = data.transactions
-      .filter(t =>
-        t.type === "expense" &&
-        t.category === b.category &&
-        t.date?.startsWith(b.month || monthNow())
-      )
-      .reduce((a, t) => a + Number(t.amount), 0);
-
-    const pct = b.limit > 0
-      ? Math.min(100, spent / b.limit * 100)
-      : 0;
-
-    return `
-      <div class="budget-item">
-        <div class="budget-top">
-          <span>${esc(b.category)}</span>
-          <span>${fmt(spent)} / ${fmt(b.limit)}</span>
-        </div>
-
-        <div class="bar">
-          <span
-            style="width:${pct}%"
-            class="${spent > b.limit ? "over" : ""}"
-          ></span>
-        </div>
-      </div>
-    `;
   }).join("") ||
-    '<div class="empty">Belum ada anggaran.</div>';
+    '<div class="panel empty">Belum ada anggaran untuk bulan ini.</div>';
+
+  if (overview) {
+    const dashboardBudgets = data.budgets
+      .filter(b => (b.month || monthNow()) === dashboardMonth)
+      .slice(0, 3);
+
+    const dashboardTx = monthTx(dashboardMonth);
+
+    overview.innerHTML = dashboardBudgets.map(b => {
+      const spent = dashboardTx
+        .filter(t =>
+          t.type === "expense" &&
+          t.category === b.category
+        )
+        .reduce((total, t) => total + Number(t.amount || 0), 0);
+
+      const limit = Number(b.limit || 0);
+      const pct = limit > 0
+        ? Math.min(100, spent / limit * 100)
+        : 0;
+
+      return `
+        <div class="budget-item">
+          <div class="budget-top">
+            <span>${esc(b.category)}</span>
+            <span>${fmt(spent)} / ${fmt(limit)}</span>
+          </div>
+          <div class="bar">
+            <span style="width:${pct}%"></span>
+          </div>
+        </div>
+      `;
+    }).join("") ||
+      '<div class="empty">Belum ada anggaran.</div>';
+  }
 }
+
 
 $("#addBudget").onclick = () => {
   openModal(
@@ -1830,7 +1959,7 @@ $("#addBudget").onclick = () => {
     `
       ${field("Kategori", "category")}
       ${field("Batas anggaran (Rp)", "limit", "number", "", 'min="1"')}
-      ${field("Bulan", "month", "month", monthNow())}
+      ${field("Bulan", "month", "month", budgetMonth)}
     `,
 
     v => {
