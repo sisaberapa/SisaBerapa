@@ -1,3 +1,4 @@
+
 import { firebaseConfig } from "./firebase-config.js";
 
 let initializeApp, getAuth, onAuthStateChanged;
@@ -14,13 +15,7 @@ const fmt = n =>
     maximumFractionDigits: 0
   }).format(Number(n) || 0);
 
-const today = () => {
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = String(now.getMonth() + 1).padStart(2, "0");
-  const day = String(now.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-};
+const today = () => new Date().toISOString().slice(0, 10);
 const monthNow = () => today().slice(0, 7);
 
 // ==========================================
@@ -100,7 +95,6 @@ let mode = "local";
 let modalAction = null;
 let activePage = "dashboard";
 let selectedWalletId = null;
-let walletDetailMonth = monthNow();
 let dashboardMonth = monthNow();
 let transactionMonth = monthNow();
 let budgetMonth = monthNow();
@@ -480,7 +474,7 @@ function ensurePagePeriodControls() {
 function render() {
   ensureDashboardPeriodControl();
 ensurePagePeriodControls();
-
+  
   const selectedMonth = dashboardMonth || monthNow();
   const tx = monthTx(selectedMonth);
 
@@ -489,7 +483,7 @@ ensurePagePeriodControls();
   $("#incomeTotal").textContent = fmt(sum(tx, "income"));
   $("#expenseTotal").textContent = fmt(sum(tx, "expense"));
 
-
+ 
 const [year, month] = selectedMonth.split("-").map(Number);
 
 const periodLabel = new Date(year, month - 1, 1)
@@ -514,7 +508,7 @@ updateDashboardPeriodLabels(periodLabel);
   $("#transactionList").innerHTML =
     filterTx().map(t => txHtml(t, true)).join("") ||
     '<div class="empty">Belum ada transaksi.</div>';
-
+  
 const txMonthData = monthTx(transactionMonth);
 const txSummary = $("#txMonthSummary");
 
@@ -644,7 +638,7 @@ function renderDashboardWidgets(
     </div>`;
   }).join("") || '<div class="empty">Belum ada target tabungan. Buat target pertamamu.</div>' ;
 
-
+  
 const budgetHost = $("#budgetOverview");
 const currentBudgets = data.budgets
   .filter(budget => (budget.month || monthNow()) === selectedMonth)
@@ -997,6 +991,1420 @@ function renderDashboardCategoryBreakdown(monthTransactions, selectedMonth) {
 
     return `${palette[index % palette.length]} ${start.toFixed(2)}% ${current.toFixed(2)}%`;
   });
+
+ 
+const legend = entries.map(([category, amount], index) => {
+  const percentage = Math.round(amount / total * 100);
+
+  const largestTag = index === 0
+    ? '<span style="margin-left:6px;padding:3px 7px;border-radius:20px;background:rgba(22,164,119,.15);color:#16a477;font-size:10px;font-weight:700;">TERBESAR</span>'
+    : "";
+
+  return `
+    <div style="display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px;padding:9px 0;border-bottom:1px solid var(--border);">
+      <div style="display:flex;align-items:center;gap:9px;min-width:0;flex-wrap:wrap;">
+        <span style="width:10px;height:10px;flex:0 0 10px;border-radius:50%;background:${palette[index % palette.length]};"></span>
+        <span style="overflow-wrap:anywhere;">${esc(category)}</span>${largestTag}
+      </div>
+      <div style="text-align:right;white-space:nowrap;">
+        <strong>${fmt(amount)}</strong>
+        <small class="muted" style="display:block;">${percentage}%</small>
+      </div>
+    </div>
+  `;
+}).join("");
+
+  $("#dashboardCategoryContent").innerHTML = `
+    <div role="img" aria-label="Grafik donat pengeluaran berdasarkan kategori"
+      style="position:relative;width:170px;height:170px;flex:0 0 170px;border-radius:50%;background:conic-gradient(${stops.join(",")});">
+      <div style="position:absolute;inset:27px;border-radius:50%;background:var(--panel);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:8px;">
+        <small class="muted">Total keluar</small>
+        <strong style="font-size:15px;">${fmt(total)}</strong>
+      </div>
+    </div>
+    <div style="flex:1 1 230px;min-width:0;">${legend}</div>
+  `;
+}
+
+function drawDashboardChart(income, expense) {
+  const canvas = $("#dashboardChart");
+  if (!canvas) return;
+  const width = Math.max(240, canvas.clientWidth || 600);
+  const height = 190;
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = width * dpr;
+  canvas.height = height * dpr;
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, width, height);
+  const max = Math.max(income, expense, 1);
+  const bars = [
+    { label: "Pemasukan", value: income, color: "#16a477" },
+    { label: "Pengeluaran", value: expense, color: "#df626c" }
+  ];
+  const barWidth = Math.min(110, width * 0.22);
+  const centers = [width * 0.30, width * 0.70];
+  bars.forEach((bar, index) => {
+    const barHeight = bar.value > 0 ? Math.max(4, bar.value / max * 112) : 0;
+    const x = centers[index] - barWidth / 2;
+    const y = 139 - barHeight;
+    ctx.fillStyle = bar.color;
+    if (barHeight > 0) {
+      ctx.beginPath();
+      ctx.roundRect(x, y, barWidth, barHeight, 7);
+      ctx.fill();
+    }
+    ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue("--text").trim() || "#f4f7fa";
+    ctx.font = "600 11px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(bar.value ? fmt(bar.value) : "Rp0", centers[index], Math.max(15, y - 9));
+    ctx.font = "12px sans-serif";
+    ctx.fillText(bar.label, centers[index], 166);
+  });
+}
+
+// ==========================================
+// SAVING GOALS PAGE
+// ==========================================
+
+function renderGoals() {
+  const host = $("#goalList");
+  if (!host) return;
+
+  const goals = Array.isArray(data.goals) ? data.goals : [];
+  const savedTotal = goals.reduce((n, g) => n + Number(g.saved || 0), 0);
+  const targetTotal = goals.reduce((n, g) => n + Number(g.target || 0), 0);
+  const completed = goals.filter(g => Number(g.target) > 0 && Number(g.saved || 0) >= Number(g.target)).length;
+
+  $("#goalsSavedTotal").textContent = fmt(savedTotal);
+  $("#goalsTargetTotal").textContent = fmt(targetTotal);
+  $("#goalsCompleted").textContent = `${completed} / ${goals.length}`;
+
+  host.innerHTML = goals.map(goal => {
+    const target = Math.max(0, Number(goal.target || 0));
+    const saved = Math.max(0, Number(goal.saved || 0));
+    const pct = target > 0 ? Math.min(100, Math.round(saved / target * 100)) : 0;
+    const done = target > 0 && saved >= target;
+    const history = data.goalTransactions
+      .filter(entry => entry.goalId === goal.id)
+      .slice()
+      .sort((a, b) => String(b.date).localeCompare(String(a.date)))
+      .slice(0, 4);
+    return `
+      <article class="goal-card">
+        <div class="goal-card-head">
+          <div><span class="eyebrow">${done ? "TARGET TERCAPAI" : "TARGET TABUNGAN"}</span>
+          <h2>${esc(goal.name || "Target tanpa nama")}</h2></div>
+          <span class="goal-percent">${pct}%</span>
+        </div>
+        <div class="goal-progress"><span style="width:${pct}%"></span></div>
+        <div class="goal-amounts"><strong>${fmt(saved)}</strong><span>dari ${fmt(target)}</span></div>
+        <p class="goal-remaining">${done ? "Selamat! Target sudah tercapai." : `Kurang ${fmt(Math.max(0, target - saved))} lagi`}</p>
+        <div class="goal-actions">
+          <button class="primary" data-goal-action="add" data-goal-id="${esc(goal.id)}">＋ Tambah tabungan</button>
+          <button class="secondary" data-goal-action="withdraw" data-goal-id="${esc(goal.id)}">Tarik</button>
+          <button class="secondary" data-goal-action="edit" data-goal-id="${esc(goal.id)}">Edit</button>
+          <button class="secondary" data-goal-action="delete" data-goal-id="${esc(goal.id)}">Hapus</button>
+        </div>
+        ${history.length ? `<div class="goal-history"><span class="muted">Riwayat alokasi terbaru</span>${history.map(entry => `
+          <div class="goal-history-row"><span>${entry.type === "deposit" ? "Masuk ke target" : "Ditarik dari target"} · ${esc(entry.date || "")}</span><strong>${entry.type === "deposit" ? "−" : "+"}${fmt(entry.amount)}</strong></div>
+        `).join("")}</div>` : ""}
+      </article>`;
+  }).join("") || '<div class="panel empty goal-empty">Belum ada target tabungan. Buat target pertama, misalnya Dana darurat, Liburan, atau Gadget baru.</div>';
+}
+
+function openGoalForm(goal = null) {
+  const editing = Boolean(goal);
+  openModal(
+    editing ? "Edit target tabungan" : "Buat target tabungan",
+    `
+      ${field("Nama target", "name", "text", goal?.name || "")}
+      ${field("Nominal target (Rp)", "target", "number", goal ? String(goal.target) : "", 'min="1" step="1"')}
+      ${editing ? '<p class="muted">Saldo tabungan tidak diedit di sini. Gunakan tombol Tambah tabungan atau Tarik agar saldo dompet ikut diperbarui.</p>' : '<p class="muted">Saldo awal target dimulai dari Rp0. Tambahkan dana dari salah satu dompet setelah target dibuat.</p>'}
+    `,
+    values => {
+      const name = String(values.name || "").trim();
+      const target = Number(values.target);
+      if (!name) { toast("Nama target wajib diisi."); return false; }
+      if (!Number.isFinite(target) || target <= 0) {
+        toast("Nominal target tidak valid."); return false;
+      }
+      if (editing) {
+        goal.name = name;
+        goal.target = target;
+      } else {
+        data.goals.push({ id: crypto.randomUUID(), name, target, saved: 0, createdAt: today() });
+      }
+      persist();
+      toast(editing ? "Target berhasil diperbarui." : "Target tabungan dibuat.");
+    }
+  );
+}
+
+function addGoalSavings(goal) {
+  if (!data.wallets.length) {
+    toast("Tambahkan dompet terlebih dahulu.");
+    return;
+  }
+  openModal(
+    "Tambah tabungan dari dompet",
+    `
+      <p class="muted">Target: <strong>${esc(goal.name)}</strong></p>
+      <p class="muted">Terkumpul saat ini: <strong>${fmt(goal.saved || 0)}</strong></p>
+      ${field("Nominal yang dialokasikan (Rp)", "amount", "number", "", 'min="1" step="1"')}
+      ${walletSelectField("Ambil dana dari dompet", "walletId", data.wallets[0]?.id)}
+      <p class="muted">Dana akan mengurangi saldo tersedia di dompet, tetapi tetap dihitung dalam total kekayaan.</p>
+    `,
+    values => {
+      const amount = Number(values.amount);
+      const wallet = data.wallets.find(item => item.id === values.walletId);
+      if (!Number.isFinite(amount) || amount <= 0) {
+        toast("Nominal tabungan harus lebih dari nol."); return false;
+      }
+      if (!wallet) { toast("Pilih dompet sumber dana."); return false; }
+      const available = walletBalance(wallet);
+      if (amount > available) {
+        toast(`Saldo ${wallet.name} tidak cukup. Tersedia ${fmt(available)}.`); return false;
+      }
+      goal.saved = Number(goal.saved || 0) + amount;
+      data.goalTransactions.push({
+        id: crypto.randomUUID(), goalId: goal.id, walletId: wallet.id,
+        type: "deposit", amount, date: today()
+      });
+      persist();
+      toast("Tabungan dialokasikan dari dompet.");
+    }
+  );
+}
+
+function withdrawGoalSavings(goal) {
+  if (!data.wallets.length) {
+    toast("Tidak ada dompet tujuan.");
+    return;
+  }
+  openModal(
+    "Tarik tabungan ke dompet",
+    `
+      <p class="muted">Target: <strong>${esc(goal.name)}</strong></p>
+      <p class="muted">Terkumpul saat ini: <strong>${fmt(goal.saved || 0)}</strong></p>
+      ${field("Nominal yang ditarik (Rp)", "amount", "number", "", 'min="1" step="1"')}
+      ${walletSelectField("Masukkan dana ke dompet", "walletId", data.wallets[0]?.id)}
+    `,
+    values => {
+      const amount = Number(values.amount);
+      const wallet = data.wallets.find(item => item.id === values.walletId);
+      const saved = Number(goal.saved || 0);
+      if (!Number.isFinite(amount) || amount <= 0) {
+        toast("Nominal penarikan harus lebih dari nol."); return false;
+      }
+      if (amount > saved) {
+        toast(`Saldo target tidak cukup. Tersedia ${fmt(saved)}.`); return false;
+      }
+      if (!wallet) { toast("Pilih dompet tujuan."); return false; }
+      goal.saved = saved - amount;
+      data.goalTransactions.push({
+        id: crypto.randomUUID(), goalId: goal.id, walletId: wallet.id,
+        type: "withdraw", amount, date: today()
+      });
+      persist();
+      toast("Tabungan dikembalikan ke dompet.");
+    }
+  );
+}
+
+$("#addGoalBtn")?.addEventListener("click", () => openGoalForm());
+
+$("#goalList")?.addEventListener("click", event => {
+  const button = event.target.closest("[data-goal-action]");
+  if (!button) return;
+  const goal = data.goals.find(item => item.id === button.dataset.goalId);
+  if (!goal) return;
+  const action = button.dataset.goalAction;
+  if (action === "add") addGoalSavings(goal);
+  if (action === "withdraw") withdrawGoalSavings(goal);
+  if (action === "edit") openGoalForm(goal);
+  if (action === "delete") {
+    if (Number(goal.saved || 0) > 0) {
+      toast("Tarik seluruh tabungan ke dompet sebelum menghapus target.");
+      return;
+    }
+    if (!confirm(`Hapus target "${goal.name}"?`)) return;
+    data.goals = data.goals.filter(item => item.id !== goal.id);
+    persist();
+    toast("Target tabungan dihapus.");
+  }
+});
+
+// ==========================================
+// WALLET PAGE
+// ==========================================
+
+
+function renderWallets() {
+  const groups = {
+    cash: data.wallets.filter(w => w.type === "cash"),
+    bank: data.wallets.filter(w => w.type === "bank"),
+    ewallet: data.wallets.filter(w => w.type === "ewallet")
+  };
+
+  const groupTotal = list =>
+    list.reduce((total, wallet) => total + walletBalance(wallet), 0);
+
+$("#walletTotal").textContent = fmt(walletTotalBalance());
+  $("#walletCount").textContent = `${data.wallets.length} dompet aktif`;
+  $("#cashTotal").textContent = fmt(groupTotal(groups.cash));
+  $("#bankTotal").textContent = fmt(groupTotal(groups.bank));
+  $("#ewalletTotal").textContent = fmt(groupTotal(groups.ewallet));
+
+  const card = wallet => `
+    <article class="wallet-card wallet-${esc(wallet.type)}">
+      <div class="wallet-card-top">
+        <span class="wallet-card-type">${esc(walletTypeName(wallet.type))}</span>
+        <span class="wallet-card-icon">
+          ${wallet.type === "cash" ? "◫" : wallet.type === "bank" ? "▤" : "◉"}
+        </span>
+      </div>
+
+      <strong class="wallet-card-name">${esc(wallet.name)}</strong>
+      <span class="wallet-card-balance">${fmt(walletBalance(wallet))}</span>
+      <span class="wallet-card-caption">Saldo tersedia</span>
+
+      <div class="wallet-actions">
+        <button
+          type="button"
+          class="secondary"
+          data-wallet-action="detail"
+          data-wallet-id="${esc(wallet.id)}"
+        >Lihat detail</button>
+        <button
+          type="button"
+          class="secondary"
+          data-wallet-action="edit"
+          data-wallet-id="${esc(wallet.id)}"
+        >✎ Edit</button>
+
+        ${
+          wallet.type !== "cash"
+            ? `
+              <button
+                type="button"
+                class="secondary"
+                data-wallet-action="delete"
+                data-wallet-id="${esc(wallet.id)}"
+              >Hapus</button>
+            `
+            : ""
+        }
+      </div>
+    </article>
+  `;
+
+  const empty = message =>
+    `<div class="wallet-empty">${message}</div>`;
+
+  $("#cashWalletList").innerHTML =
+    groups.cash.map(card).join("") ||
+    empty("Wallet Cash belum tersedia.");
+
+  $("#bankWalletList").innerHTML =
+    groups.bank.map(card).join("") ||
+    empty("Belum ada rekening bank. Tambahkan rekening pertamamu.");
+
+  $("#ewalletWalletList").innerHTML =
+    groups.ewallet.map(card).join("") ||
+    empty("Belum ada E-Wallet. Tambahkan dompet digitalmu.");
+
+  bindWalletActions();
+  renderWalletDetail();
+}
+
+function openWalletDetail(walletId) {
+  selectedWalletId = walletId;
+  walletDetailMonth = monthNow();
+  $("#walletGroups").classList.add("hidden");
+  $("#walletDetail").classList.remove("hidden");
+  renderWalletDetail();
+  $("#walletDetail").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+function closeWalletDetail() {
+  selectedWalletId = null;
+  $("#walletDetail").classList.add("hidden");
+  $("#walletGroups").classList.remove("hidden");
+}
+
+function renderWalletDetail() {
+  const host = $("#walletDetail");
+  if (!host || !selectedWalletId) return;
+
+  const wallet = data.wallets.find(w => w.id === selectedWalletId);
+  if (!wallet) {
+    closeWalletDetail();
+    return;
+  }
+
+  const month = $("#walletDetailMonth")?.value || walletDetailMonth || monthNow();
+  walletDetailMonth = month;
+
+  const relevant = data.transactions
+    .filter(t => t.walletId === wallet.id || (t.type === "transfer" && t.toWalletId === wallet.id))
+    .filter(t => t.date && t.date <= `${month}-31`)
+    .slice()
+    .sort((a, b) => a.date.localeCompare(b.date));
+
+  let running = Number(wallet.balance || 0);
+  const ledger = relevant.map(t => {
+    let signed = 0;
+    let label = t.category || (t.type === "transfer" ? "Transfer" : "Transaksi");
+    let direction = "";
+
+    if (t.type === "income" && t.walletId === wallet.id) {
+      signed = Number(t.amount || 0);
+      direction = "Masuk";
+    } else if (t.type === "expense" && t.walletId === wallet.id) {
+      signed = -Number(t.amount || 0);
+      direction = "Keluar";
+    } else if (t.type === "transfer" && t.walletId === wallet.id) {
+      signed = -Number(t.amount || 0);
+      direction = `Transfer ke ${walletName(t.toWalletId)}`;
+      label = "Transfer keluar";
+    } else if (t.type === "transfer" && t.toWalletId === wallet.id) {
+      signed = Number(t.amount || 0);
+      direction = `Transfer dari ${walletName(t.walletId)}`;
+      label = "Transfer masuk";
+    }
+
+    running += signed;
+    return { transaction: t, signed, balance: running, direction, label };
+  });
+
+  const monthRows = ledger.filter(row => row.transaction.date.startsWith(month));
+  const totals = monthRows.reduce((acc, row) => {
+    const t = row.transaction;
+    if (t.type === "income" && t.walletId === wallet.id) acc.income += Number(t.amount || 0);
+    if (t.type === "expense" && t.walletId === wallet.id) acc.expense += Number(t.amount || 0);
+    if (t.type === "transfer" && t.toWalletId === wallet.id) acc.transferIn += Number(t.amount || 0);
+    if (t.type === "transfer" && t.walletId === wallet.id) acc.transferOut += Number(t.amount || 0);
+    return acc;
+  }, { income: 0, expense: 0, transferIn: 0, transferOut: 0 });
+
+  const currentBalance = walletBalance(wallet);
+  const rowsHtml = monthRows.slice().reverse().map(row => {
+    const t = row.transaction;
+    const positive = row.signed > 0;
+    const sign = row.signed > 0 ? "+" : row.signed < 0 ? "−" : "";
+    const typeClass = row.signed > 0 ? "positive" : row.signed < 0 ? "negative" : "";
+    return `
+      <div class="wallet-ledger-row">
+        <div class="wallet-ledger-icon">${t.type === "transfer" ? "↔" : positive ? "↙" : "↗"}</div>
+        <div class="wallet-ledger-meta">
+          <strong>${esc(t.title || "Transaksi")}</strong>
+          <small>${esc(row.label)} · ${esc(t.date)}${t.type === "transfer" ? ` · ${esc(row.direction)}` : ""}</small>
+        </div>
+        <div class="wallet-ledger-values">
+          <strong class="${typeClass}">${sign}${fmt(Math.abs(row.signed))}</strong>
+          <small>Saldo: ${fmt(row.balance)}</small>
+        </div>
+      </div>
+    `;
+  }).join("");
+
+  host.innerHTML = `
+    <div class="wallet-detail-head">
+      <div>
+        <button type="button" class="text-btn" id="backToWallets">← Kembali ke semua dompet</button>
+        <p class="eyebrow">${esc(walletTypeName(wallet.type))}</p>
+        <h2>${esc(wallet.name)}</h2>
+        <p class="muted">Saldo tersedia saat ini</p>
+        <strong class="wallet-detail-current">${fmt(currentBalance)}</strong>
+      </div>
+      <label class="wallet-month-filter">Periode
+        <input type="month" id="walletDetailMonth" value="${esc(month)}">
+      </label>
+    </div>
+    <div class="wallet-detail-stats">
+      <article><small>Pemasukan</small><strong class="positive">${fmt(totals.income)}</strong></article>
+      <article><small>Pengeluaran</small><strong class="negative">${fmt(totals.expense)}</strong></article>
+      <article><small>Transfer masuk</small><strong>${fmt(totals.transferIn)}</strong></article>
+      <article><small>Transfer keluar</small><strong>${fmt(totals.transferOut)}</strong></article>
+    </div>
+    <section class="panel wallet-ledger">
+      <div class="section-title"><h2>Riwayat transaksi</h2><span class="muted">${monthRows.length} transaksi</span></div>
+      ${rowsHtml || '<div class="empty">Belum ada transaksi pada periode ini.</div>'}
+    </section>
+  `;
+
+  $("#backToWallets").onclick = closeWalletDetail;
+  $("#walletDetailMonth").onchange = e => {
+    walletDetailMonth = e.target.value || monthNow();
+    renderWalletDetail();
+  };
+}
+
+
+function bindWalletActions() {
+  [
+    "#cashWalletList",
+    "#bankWalletList",
+    "#ewalletWalletList"
+  ].forEach(selector => {
+    const container = $(selector);
+
+    if (!container || container.dataset.actionsBound) return;
+
+    container.dataset.actionsBound = "true";
+
+    container.addEventListener("click", event => {
+      const button = event.target.closest("[data-wallet-action]");
+
+      if (!button) return;
+
+      const walletId = button.dataset.walletId;
+      const action = button.dataset.walletAction;
+
+      if (action === "detail") {
+        openWalletDetail(walletId);
+      }
+
+      if (action === "edit") {
+        editWallet(walletId);
+      }
+
+      if (action === "delete") {
+        deleteWallet(walletId);
+      }
+    });
+  });
+}
+
+// ==========================================
+// EDIT WALLET
+// ==========================================
+
+function editWallet(walletId) {
+  const wallet = data.wallets.find(w => w.id === walletId);
+
+  if (!wallet) {
+    toast("Wallet tidak ditemukan.");
+    return;
+  }
+
+  openModal(
+    "Edit dompet",
+
+    `
+      <label>
+        Jenis dompet
+        <input
+          type="text"
+          value="${esc(walletTypeName(wallet.type))}"
+          disabled
+        >
+      </label>
+
+      ${field("Nama dompet", "name", "text", wallet.name)}
+
+      ${field(
+        "Saldo awal (Rp)",
+        "balance",
+        "number",
+        String(wallet.balance),
+        'min="0" step="1"'
+      )}
+
+      <p class="muted">
+        Perubahan saldo awal akan memengaruhi saldo tersedia.
+        Transaksi yang sudah tercatat tidak akan diubah.
+      </p>
+    `,
+
+    v => {
+      const newName = String(v.name || "").trim();
+      const newBalance = Number(v.balance);
+
+      if (!newName) {
+        toast("Nama dompet wajib diisi.");
+        return false;
+      }
+
+      if (!Number.isFinite(newBalance) || newBalance < 0) {
+        toast("Saldo awal tidak valid.");
+        return false;
+      }
+
+      if (
+        newBalance !== Number(wallet.balance || 0) &&
+        !confirm(
+          `Ubah saldo awal ${wallet.name} dari ${fmt(wallet.balance)} menjadi ${fmt(newBalance)}?`
+        )
+      ) {
+        return false;
+      }
+
+      wallet.name = newName;
+      wallet.balance = newBalance;
+
+      persist();
+      toast("Dompet berhasil diperbarui.");
+    }
+  );
+}
+
+// ==========================================
+// DELETE WALLET
+// ==========================================
+
+function deleteWallet(walletId) {
+  const wallet = data.wallets.find(w => w.id === walletId);
+
+  if (!wallet) {
+    toast("Wallet tidak ditemukan.");
+    return;
+  }
+
+  if (wallet.type === "cash") {
+    toast("Wallet Cash utama tidak dapat dihapus.");
+    return;
+  }
+
+  const hasTransactions = data.transactions.some(t =>
+    t.walletId === walletId ||
+    t.toWalletId === walletId
+  );
+
+  if (hasTransactions) {
+    toast(
+      "Wallet memiliki riwayat transaksi. Tidak dapat dihapus agar riwayat tetap aman."
+    );
+    return;
+  }
+
+  const balance = walletBalance(wallet);
+
+  if (Math.abs(balance) > 0.001) {
+    toast(
+      `Saldo ${wallet.name} masih ${fmt(balance)}. Kosongkan saldo terlebih dahulu.`
+    );
+    return;
+  }
+
+  const confirmed = confirm(
+    `Hapus wallet ${wallet.name}?\n\nWallet ini tidak memiliki transaksi dan saldonya nol.`
+  );
+
+  if (!confirmed) return;
+
+  data.wallets = data.wallets.filter(w => w.id !== walletId);
+
+  persist();
+  toast("Wallet berhasil dihapus.");
+}
+
+// TRANSACTION DISPLAY
+// ==========================================
+
+function txHtml(t, showActions = false) {
+  let icon = "↗";
+  let amountClass = "negative";
+  let amountPrefix = "−";
+  let walletText = walletName(t.walletId);
+
+  if (t.type === "income") {
+    icon = "↙";
+    amountClass = "positive";
+    amountPrefix = "+";
+  }
+
+  if (t.type === "transfer") {
+    icon = "↔";
+    amountClass = "";
+    amountPrefix = "";
+    walletText = walletName(t.walletId) + " → " + walletName(t.toWalletId);
+  }
+
+  return `
+    <div class="tx-row">
+      <div class="tx-icon">${icon}</div>
+      <div class="tx-meta">
+        <strong>${esc(t.title || "Transaksi")}</strong>
+        <small>${esc(t.category || "Transfer")} · ${esc(t.date || "")} · ${esc(walletText)}</small>
+      </div>
+      <div class="tx-amount ${amountClass}">${amountPrefix}${fmt(t.amount)}</div>
+      ${showActions ? `
+        <div class="tx-actions">
+          <button type="button" class="secondary" data-tx-action="edit" data-tx-id="${esc(t.id)}">Edit</button>
+          <button type="button" class="secondary" data-tx-action="delete" data-tx-id="${esc(t.id)}">Hapus</button>
+        </div>
+      ` : ""}
+    </div>
+  `;
+}
+
+function esc(value = "") {
+  return String(value).replace(/[&<>"']/g, char => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;"
+  }[char]));
+}
+
+// ==========================================
+// TRANSACTION FILTER
+// ==========================================
+
+
+function filterTx() {
+  const q = $("#txSearch").value.toLowerCase();
+  const filter = $("#txFilter").value;
+
+  return data.transactions
+    .filter(t =>
+      (t.date || "").startsWith(transactionMonth) &&
+      (filter === "all" || t.type === filter) &&
+      (`${t.title} ${t.category || ""} ${walletName(t.walletId)}`
+        .toLowerCase()
+        .includes(q))
+    )
+    .sort((a, b) => b.date.localeCompare(a.date));
+}
+
+
+$("#txSearch").oninput = () => {
+  $("#transactionList").innerHTML =
+    filterTx().map(t => txHtml(t, true)).join("") ||
+    '<div class="empty">Tidak ditemukan.</div>';
+};
+
+$("#txFilter").onchange = () => {
+  $("#transactionList").innerHTML =
+    filterTx().map(t => txHtml(t, true)).join("") ||
+    '<div class="empty">Belum ada transaksi.</div>';
+};
+
+// ==========================================
+// TRANSACTION FORM
+// ==========================================
+
+const transactionCategories = [
+  "Makan", "Transportasi", "Kos", "Cicilan", "Belanja", "Pulsa",
+  "Subscription", "Hiburan", "Gaji", "Freelance", "Kesehatan", "Lainnya"
+];
+
+function transactionForm(transaction = null) {
+  if (!data.wallets.length) {
+    toast("Tambahkan dompet terlebih dahulu.");
+    return;
+  }
+
+  const editing = Boolean(transaction);
+  const current = transaction || {
+    type: "expense",
+    title: "",
+    amount: "",
+    category: "Makan",
+    walletId: data.wallets[0]?.id,
+    toWalletId: data.wallets[1]?.id || data.wallets[0]?.id,
+    date: today()
+  };
+
+  openModal(
+    editing ? "Edit transaksi" : "Tambah transaksi",
+    `
+      ${selectField("Jenis transaksi", "type", ["expense", "income", "transfer"], current.type)}
+      ${field("Nama transaksi", "title", "text", current.title || "")}
+      ${field("Nominal (Rp)", "amount", "number", String(current.amount ?? ""), 'min="1" step="1"')}
+      ${selectField("Kategori", "category", transactionCategories, current.category || "Makan")}
+      ${walletSelectField("Dompet sumber", "walletId", current.walletId || data.wallets[0]?.id)}
+      ${walletSelectField("Dompet tujuan (khusus transfer)", "toWalletId", current.toWalletId || data.wallets[1]?.id || data.wallets[0]?.id)}
+      ${field("Tanggal", "date", "date", current.date || today())}
+      <p class="muted">Transfer hanya memindahkan saldo antar-dompet dan tidak dihitung sebagai pemasukan atau pengeluaran.</p>
+    `,
+    values => saveTransaction(values, transaction)
+  );
+}
+
+function saveTransaction(values, existing = null) {
+  const amount = Number(values.amount);
+  const title = String(values.title || "").trim();
+
+  if (!title) {
+    toast("Nama transaksi wajib diisi.");
+    return false;
+  }
+
+  if (!Number.isFinite(amount) || amount <= 0) {
+    toast("Nominal transaksi tidak valid.");
+    return false;
+  }
+
+  if (!["expense", "income", "transfer"].includes(values.type)) {
+    toast("Jenis transaksi tidak valid.");
+    return false;
+  }
+
+  if (!values.date || !/^\d{4}-\d{2}-\d{2}$/.test(values.date)) {
+    toast("Tanggal transaksi tidak valid.");
+    return false;
+  }
+
+  if (!data.wallets.some(wallet => wallet.id === values.walletId)) {
+    toast("Dompet sumber tidak ditemukan.");
+    return false;
+  }
+
+  if (values.type === "transfer") {
+    if (data.wallets.length < 2) {
+      toast("Tambahkan minimal dua dompet untuk transfer.");
+      return false;
+    }
+
+    if (values.walletId === values.toWalletId) {
+      toast("Dompet sumber dan tujuan harus berbeda.");
+      return false;
+    }
+
+    if (!data.wallets.some(wallet => wallet.id === values.toWalletId)) {
+      toast("Dompet tujuan tidak ditemukan.");
+      return false;
+    }
+  }
+
+  const updated = {
+    ...(existing || {}),
+    id: existing?.id || crypto.randomUUID(),
+    type: values.type,
+    title,
+    category: values.type === "transfer" ? "Transfer" : values.category,
+    amount,
+    date: values.date,
+    walletId: values.walletId
+  };
+
+  if (values.type === "transfer") {
+    updated.toWalletId = values.toWalletId;
+  } else {
+    delete updated.toWalletId;
+  }
+
+  if (existing) {
+    const index = data.transactions.findIndex(item => item.id === existing.id);
+
+    if (index < 0) {
+      toast("Transaksi tidak ditemukan. Muat ulang daftar transaksi.");
+      return false;
+    }
+
+    data.transactions[index] = updated;
+  } else {
+    data.transactions.push(updated);
+  }
+
+  persist();
+
+  toast(existing
+    ? "Transaksi berhasil diperbarui."
+    : "Transaksi berhasil disimpan."
+  );
+
+  return true;
+}
+
+function deleteTransaction(transactionId) {
+  const transaction = data.transactions.find(item => item.id === transactionId);
+
+  if (!transaction) {
+    toast("Transaksi tidak ditemukan.");
+    return;
+  }
+
+  const description = `${transaction.title || "Transaksi"} · ${fmt(transaction.amount)}`;
+
+  if (!confirm(`Hapus transaksi ini?\n\n${description}\n\nSaldo dompet dan laporan akan dihitung ulang.`)) {
+    return;
+  }
+
+  data.transactions = data.transactions.filter(item => item.id !== transactionId);
+
+  persist();
+  toast("Transaksi berhasil dihapus.");
+}
+
+$("#transactionList").addEventListener("click", event => {
+  const button = event.target.closest("[data-tx-action]");
+
+  if (!button) return;
+
+  const transaction = data.transactions.find(item => item.id === button.dataset.txId);
+
+  if (!transaction) {
+    toast("Transaksi tidak ditemukan.");
+    return;
+  }
+
+  if (button.dataset.txAction === "edit") {
+    transactionForm(transaction);
+  }
+
+  if (button.dataset.txAction === "delete") {
+    deleteTransaction(transaction.id);
+  }
+});
+
+$("#quickAdd").onclick = () => transactionForm();
+$("#addTransaction").onclick = () => transactionForm();
+$("#addWalletBtn").onclick = () => openFeature("wallet");
+// ==========================================
+// BUDGET SYSTEM
+// ==========================================
+
+
+function renderBudgets() {
+  const host = $("#budgetList");
+  const overview = $("#budgetOverview");
+
+  const selected = data.budgets.filter(
+    b => (b.month || monthNow()) === budgetMonth
+  );
+
+  const selectedTx = monthTx(budgetMonth);
+
+  const spentFor = budget => selectedTx
+    .filter(t =>
+      t.type === "expense" &&
+      t.category === budget.category
+    )
+    .reduce((total, t) => total + Number(t.amount || 0), 0);
+
+  const totalLimit = selected.reduce(
+    (total, b) => total + Number(b.limit || 0), 0
+  );
+
+  const totalSpent = selected.reduce(
+    (total, b) => total + spentFor(b), 0
+  );
+
+  const summary = $("#budgetMonthSummary");
+
+  if (summary) {
+    summary.innerHTML = `
+      <article class="stat">
+        <span class="muted">Total anggaran</span>
+        <strong>${fmt(totalLimit)}</strong>
+      </article>
+      <article class="stat">
+        <span class="muted">Total terpakai</span>
+        <strong class="negative">${fmt(totalSpent)}</strong>
+      </article>
+    `;
+  }
+
+  host.innerHTML = selected.map(b => {
+    const spent = spentFor(b);
+    const limit = Number(b.limit || 0);
+    const pct = limit > 0
+      ? Math.round(spent / limit * 100)
+      : 0;
+
+    const warning = pct >= 100
+      ? `<p style="color:#df626c;">⚠ Anggaran terlampaui.</p>`
+      : pct >= 80
+        ? `<p style="color:#e5a64b;">⚠ Anggaran sudah terpakai ${pct}%.</p>`
+        : "";
+
+    return `
+      <article class="budget-item">
+        <div class="budget-top">
+          <span>${esc(b.category)}</span>
+          <span>${fmt(spent)} / ${fmt(limit)}</span>
+        </div>
+
+        <div class="bar">
+          <span
+            class="${spent > limit ? "over" : ""}"
+            style="width:${Math.min(100, pct)}%"
+          ></span>
+        </div>
+
+        <div class="budget-foot">
+          <span>${pct}% terpakai</span>
+          <span>Sisa ${fmt(Math.max(0, limit - spent))}</span>
+        </div>
+        ${warning}
+      </article>
+    `;
+  }).join("") ||
+    '<div class="panel empty">Belum ada anggaran untuk bulan ini.</div>';
+
+  if (overview) {
+    const dashboardBudgets = data.budgets
+      .filter(b => (b.month || monthNow()) === dashboardMonth)
+      .slice(0, 3);
+
+    const dashboardTx = monthTx(dashboardMonth);
+
+    overview.innerHTML = dashboardBudgets.map(b => {
+      const spent = dashboardTx
+        .filter(t =>
+          t.type === "expense" &&
+          t.category === b.category
+        )
+        .reduce((total, t) => total + Number(t.amount || 0), 0);
+
+      const limit = Number(b.limit || 0);
+      const pct = limit > 0
+        ? Math.min(100, spent / limit * 100)
+        : 0;
+
+      return `
+        <div class="budget-item">
+          <div class="budget-top">
+            <span>${esc(b.category)}</span>
+            <span>${fmt(spent)} / ${fmt(limit)}</span>
+          </div>
+          <div class="bar">
+            <span style="width:${pct}%"></span>
+          </div>
+        </div>
+      `;
+    }).join("") ||
+      '<div class="empty">Belum ada anggaran.</div>';
+  }
+}
+
+
+$("#addBudget").onclick = () => {
+  openModal(
+    "Buat anggaran",
+
+    `
+      ${field("Kategori", "category")}
+      ${field("Batas anggaran (Rp)", "limit", "number", "", 'min="1"')}
+      ${field("Bulan", "month", "month", budgetMonth)}
+    `,
+
+    v => {
+      data.budgets.push({
+        ...v,
+        id: crypto.randomUUID(),
+        limit: Number(v.limit)
+      });
+
+      persist();
+      toast("Budget dibuat.");
+    }
+  );
+};
+
+// ==========================================
+// REPORT SYSTEM
+// ==========================================
+
+function drawReport() {
+  const month = $("#reportMonth").value || monthNow();
+  const tx = monthTx(month);
+
+  const income = sum(tx, "income");
+  const expense = sum(tx, "expense");
+
+  $("#reportIncome").textContent = fmt(income);
+  $("#reportExpense").textContent = fmt(expense);
+
+  const categories = {};
+
+  tx.filter(t => t.type === "expense").forEach(t => {
+    categories[t.category] =
+      (categories[t.category] || 0) + Number(t.amount);
+  });
+
+  $("#categoryReport").innerHTML =
+    Object.entries(categories)
+      .sort((a, b) => b[1] - a[1])
+      .map(([key, value]) => `
+        <div class="budget-top">
+          <span>${esc(key)}</span>
+          <strong>${fmt(value)}</strong>
+        </div>
+      `)
+      .join("") ||
+    '<div class="empty">Belum ada pengeluaran.</div>';
+
+  const canvas = $("#cashChart");
+  const ctx = canvas.getContext("2d");
+
+  const dpr = window.devicePixelRatio || 1;
+  const width = canvas.clientWidth;
+  const height = 210;
+
+  canvas.width = width * dpr;
+  canvas.height = height * dpr;
+
+  ctx.scale(dpr, dpr);
+  ctx.clearRect(0, 0, width, height);
+
+  const values = [income, expense];
+  const max = Math.max(...values, 1);
+
+  values.forEach((value, i) => {
+    const x = width * 0.25 + i * width * 0.48;
+    const barHeight = value / max * 145;
+
+    ctx.fillStyle = i ? "#df626c" : "#16a477";
+    ctx.beginPath();
+
+    ctx.roundRect(
+      x,
+      160 - barHeight,
+      width * 0.22,
+      barHeight,
+      7
+    );
+
+    ctx.fill();
+
+    ctx.fillStyle =
+      getComputedStyle(document.documentElement)
+        .getPropertyValue("--text");
+
+    ctx.font = "12px sans-serif";
+    ctx.textAlign = "center";
+
+    ctx.fillText(
+      i ? "Pengeluaran" : "Pemasukan",
+      x + width * 0.11,
+      185
+    );
+
+    ctx.fillText(
+      fmt(value),
+      x + width * 0.11,
+      150 - barHeight
+    );
+  });
+}
+
+$("#reportMonth").onchange = () => {
+  drawReport();
+  updateHeaderPeriodLabel();
+};
+
+// ==========================================
+// MODAL SYSTEM
+// ==========================================
+
+function openModal(title, body, save) {
+  $("#modalTitle").textContent = title;
+  $("#modalBody").innerHTML = body;
+
+  modalAction = save;
+
+  $("#modal").showModal();
+}
+
+function field(label, name, type = "text", value = "", extra = "") {
+  return `
+    <label>
+      ${label}
+      <input
+        name="${name}"
+        type="${type}"
+        value="${esc(value)}"
+        ${extra}
+        required
+      >
+    </label>
+  `;
+}
+
+function selectField(label, name, options, selected) {
+  return `
+    <label>
+      ${label}
+      <select name="${name}">
+        ${options.map(option => `
+          <option
+            value="${esc(option)}"
+            ${option === selected ? "selected" : ""}
+          >
+            ${esc(option)}
+          </option>
+        `).join("")}
+      </select>
+    </label>
+  `;
+}
+
+$("#modalForm").onsubmit = e => {
+  e.preventDefault();
+
+  if (modalAction) {
+    const values = Object.fromEntries(
+      new FormData(e.target).entries()
+    );
+
+    const result = modalAction(values);
+
+    // Jangan tutup modal jika validasi pada form mengembalikan false.
+    if (result === false) return;
+  }
+
+  $("#modal").close();
+};
+
+$("#closeModal").onclick =
+  $("#cancelModal").onclick = () => $("#modal").close();
+
+// ==========================================
+// OTHER FEATURES
+// ==========================================
+
+$$("[data-modal]").forEach(button => {
+  button.onclick = () => openFeature(button.dataset.modal);
+});
+
+function openFeature(type) {
+  const forms = {
+
+    // ADD WALLET
+    wallet: [
+      "Tambah dompet",
+
+      `
+        <label>
+          Jenis dompet
+          <select name="type" required>
+            ${
+              data.wallets.some(w => w.type === "cash")
+                ? `
+                  <option value="bank" selected>Bank</option>
+                  <option value="ewallet">E-Wallet</option>
+                `
+                : `
+                  <option value="cash" selected>Cash</option>
+                  <option value="bank">Bank</option>
+                  <option value="ewallet">E-Wallet</option>
+                `
+            }
+          </select>
+        </label>
+
+        ${
+          data.wallets.some(w => w.type === "cash")
+            ? '<p class="muted">Wallet Cash (Tunai) sudah tersedia. Hanya satu wallet Cash yang diperbolehkan.</p>'
+            : '<p class="muted">Wallet Cash hanya dapat dibuat satu kali. Bank dan E-Wallet dapat ditambahkan lebih dari satu.</p>'
+        }
+
+        ${field("Nama dompet", "name")}
+
+        ${field(
+          "Saldo awal (Rp)",
+          "balance",
+          "number",
+          "0",
+          'min="0" step="1"'
+        )}
+      `,
+
+      v => {
+        const walletType = v.type;
+        const walletName = String(v.name || "").trim();
+        const openingBalance = Number(v.balance);
+
+        if (!["cash", "bank", "ewallet"].includes(walletType)) {
+          toast("Jenis dompet tidak valid.");
+          return false;
+        }
+
+        if (walletType === "cash" && data.wallets.some(w => w.type === "cash")) {
+          toast("Wallet Cash sudah tersedia. Tidak bisa menambahkan Cash lagi.");
+          return false;
+        }
+
+        if (!walletName) {
+          toast("Nama dompet wajib diisi.");
+          return false;
+        }
+
+        if (!Number.isFinite(openingBalance) || openingBalance < 0) {
+          toast("Saldo awal tidak valid.");
+          return false;
+        }
+
+        data.wallets.push({
+          id: crypto.randomUUID(),
+          name: walletName,
+          type: walletType,
+          balance: openingBalance
+        });
+
+        persist();
+        toast("Dompet berhasil ditambahkan.");
+      }
+    ],
+
+    // SAVING GOAL
+    goal: [
+      "Target tabungan",
+
+      `
+        ${field("Nama target", "name")}
+        ${field("Target (Rp)", "target", "number", "", 'min="1"')}
+        ${field("Terkumpul (Rp)", "saved", "number", "0", 'min="0"')}
+      `,
+
+      v => {
+        const name = String(v.name || "").trim();
+        const target = Number(v.target);
+        const saved = Number(v.saved);
+        if (!name || !Number.isFinite(target) || target <= 0 || !Number.isFinite(saved) || saved < 0) {
+          toast("Data target tabungan tidak valid.");
+          return false;
+        }
+        data.goals.push({ id: crypto.randomUUID(), name, target, saved, createdAt: today() });
+        persist();
+        toast("Target tabungan dibuat.");
+      }
+    ],
+
+    // RECURRING TRANSACTION
+    recurring: [
+      "Transaksi rutin",
+
+      `
+        ${selectField(
+          "Jenis",
+          "type",
+          ["expense", "income"],
+          "expense"
+        )}
+
+        ${field("Nama", "title")}
+
+        ${field("Nominal (Rp)", "amount", "number", "", 'min="1"')}
+
+        ${selectField(
+          "Frekuensi",
+          "frequency",
+          ["Mingguan", "Bulanan", "Tahunan"],
+          "Bulanan"
+        )}
+
+        ${field("Kategori", "category")}
+
+        ${field("Tanggal berikutnya", "nextDate", "date", today())}
+      `,
+
+      v => {
+        data.recurring.push({
+          ...v,
+          id: crypto.randomUUID(),
+          amount: Number(v.amount)
+        });
+
+        persist();
+      }
+    ],
+
+    // DEBT MANAGEMENT
+    debt: [
+      "Utang & cicilan",
+
+      `
+        ${selectField(
+          "Jenis",
+          "type",
+          ["Utang saya", "Piutang saya"],
+          "Utang saya"
+        )}
+
+        ${field("Nama / keterangan", "name")}
+
+        ${field("Total (Rp)", "amount", "number", "", 'min="1"')}
+
+        ${field("Sisa (Rp)", "remaining", "number", "", 'min="0"')}
+
+        ${field("Jatuh tempo", "dueDate", "date", today())}
+      `,
+
+      v => {
+        data.debts.push({
+          ...v,
+          id: crypto.randomUUID(),
+          amount: Number(v.amount),
+          remaining: Number(v.remaining)
+        });
+
+        persist();
+      }
+    ]
+  };
+
+  if (forms[type]) {
+    const [title, body, save] = forms[type];
+
+    openModal(title, body, save);
+
+  } else if (type === "backup") {
+
+    openModal(
+      "Backup & restore",
+
+      `
+        <p class="muted">
+          Simpan seluruh data sebagai file JSON,
+          atau pulihkan dari backup sebelumnya.
+        </p>
+
+        <button
+          type="button"
+          id="exportBtn"
+          class="secondary"
+        >
+          Download backup JSON
+        </button>
+
+        <label>
+          Pilih file backup
+          <input
+            id="importFile"
+            type="file"
+            accept="application/json"
+          >
+        </label>
+      `,
+
+      () => {}
+    );
+
+  } else if (type === "calendar") {
+
+    const rows = data.transactions
+      .slice()
+      .sort((a, b) => a.date.localeCompare(b.date));
+
+    openModal(
+      "Kalender transaksi",
+
+      rows.map(t => `
+        <div class="tx-row">
+          <div class="tx-meta">
+            <strong>
+              ${esc(t.date)} · ${esc(t.title)}
+            </strong>
+
+            <small>${esc(t.category || "Transfer")}</small>
+          </div>
+
+          <b>${fmt(t.amount)}</b>
+        </div>
+      `).join("") ||
+      '<p class="empty">Belum ada transaksi.</p>',
+
+      () => {}
+    );
+  }
+}
 
 // ==========================================
 // BACKUP & RESTORE
