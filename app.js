@@ -450,6 +450,7 @@ updateDashboardPeriodLabels(periodLabel);
   renderWallets();
   renderGoals();
   renderDashboardWidgets(tx, selectedMonth);
+  updateDashboardPeriodLabels(periodLabel);
 
   $("#reportMonth").value =
     $("#reportMonth").value || monthNow();
@@ -461,6 +462,7 @@ updateDashboardPeriodLabels(periodLabel);
 
 // ==========================================
 
+
 function updateDashboardPeriodLabels(periodLabel) {
   const dashboard = $("#dashboard");
   if (!dashboard) return;
@@ -468,21 +470,22 @@ function updateDashboardPeriodLabels(periodLabel) {
   dashboard.querySelectorAll("*").forEach(element => {
     if (element.children.length > 0) return;
 
-    const text = element.textContent.trim();
+    const current = element.textContent.trim();
 
-    if (text === "Pemasukan bulan ini") {
+    if (/^Pemasukan(\s|$)/i.test(current)) {
       element.textContent = `Pemasukan ${periodLabel}`;
     }
 
-    if (text === "Pengeluaran bulan ini") {
+    if (/^Pengeluaran(\s|$)/i.test(current)) {
       element.textContent = `Pengeluaran ${periodLabel}`;
     }
 
-    if (text === "Arus kas bulan ini") {
+    if (/^Arus kas(\s|$)/i.test(current)) {
       element.textContent = `Arus kas ${periodLabel}`;
     }
   });
 }
+
 
 // ==========================================
 // DASHBOARD WIDGETS
