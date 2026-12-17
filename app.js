@@ -1,3 +1,4 @@
+
 import { firebaseConfig } from "./firebase-config.js";
 
 let initializeApp, getAuth, onAuthStateChanged;
@@ -2030,7 +2031,10 @@ function renderBudgets() {
       <article class="budget-item">
         <div class="budget-top">
           <span>${esc(b.category)}</span>
-          <span>${fmt(spent)} / ${fmt(limit)}</span>
+          <span style="display:flex;align-items:center;gap:10px;">
+            <span>${fmt(spent)} / ${fmt(limit)}</span>
+            <button type="button" class="secondary" data-budget-delete="${esc(b.id)}" style="padding:5px 9px;font-size:11px;">Hapus</button>
+          </span>
         </div>
 
         <div class="bar">
@@ -2085,6 +2089,23 @@ function renderBudgets() {
       '<div class="empty">Belum ada anggaran.</div>';
   }
 }
+
+// Hapus anggaran yang dipilih tanpa mengubah transaksi atau kategori lainnya.
+$("#budgetList").addEventListener("click", event => {
+  const button = event.target.closest("[data-budget-delete]");
+  if (!button) return;
+
+  const budgetId = button.dataset.budgetDelete;
+  const budget = data.budgets.find(item => item.id === budgetId);
+  if (!budget) return;
+
+  const label = `${budget.category} — ${fmt(Number(budget.limit || 0))}`;
+  if (!confirm(`Hapus anggaran \"${label}\"? Transaksi yang sudah tercatat tidak akan dihapus.`)) return;
+
+  data.budgets = data.budgets.filter(item => item.id !== budgetId);
+  persist();
+  toast("Anggaran berhasil dihapus.");
+});
 
 
 $("#addBudget").onclick = () => {
