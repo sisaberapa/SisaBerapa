@@ -232,3 +232,24 @@ body {
     font-size: 17px;
   }
 }
+
+/* Wallet action buttons */
+.wallet-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.wallet-actions button {
+  flex: 1;
+  padding: 8px 10px;
+  border-radius: 9px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.wallet-actions button:hover {
+  filter: brightness(1.1);
+}
