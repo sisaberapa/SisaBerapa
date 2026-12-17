@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#111827"><meta name="description" content="SisaBerapa — personal budget tracker">
+<link rel="manifest" href="manifest.json"><link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css"><title>SisaBerapa</title>
+</head>
+<body>
+<div id="app">
+<header class="topbar"><div><div class="brand">Sisa<span>Berapa</span></div><small id="monthLabel">Keuanganmu, lebih terarah.</small></div><div class="top-actions"><button id="themeBtn" class="icon-btn" title="Ganti tema">◐</button><button id="accountBtn" class="avatar">A</button></div></header>
+<div id="authGate" class="auth-wrap hidden"><section class="panel auth-card"><h1>Selamat datang</h1><p class="muted">Masuk atau buat akun untuk menyinkronkan data antarperangkat.</p><label>Email<input id="authEmail" type="email" placeholder="nama@email.com" autocomplete="email"></label><label>Password<input id="authPassword" type="password" placeholder="Minimal 6 karakter" autocomplete="current-password"></label><div class="row"><button id="loginBtn" class="primary">Masuk</button><button id="signupBtn" class="secondary">Buat akun</button></div><p id="authMsg" class="hint"></p><p class="hint">Demo lokal: aplikasi dapat dicoba tanpa login, tetapi data hanya tersimpan di perangkat ini.</p><button id="localBtn" class="text-btn">Lanjutkan tanpa akun</button></section></div>
+<main id="mainContent">
+<nav class="tabs" aria-label="Navigasi"><button data-page="dashboard" class="active">Ringkasan</button><button data-page="transactions">Transaksi</button><button data-page="budget">Budget</button><button data-page="reports">Laporan</button><button data-page="more">Lainnya</button></nav>
+<section id="dashboard" class="page active">
+<div class="page-head"><div><p class="eyebrow">DASHBOARD</p><h1>Ringkasan keuangan</h1></div><button class="primary" id="quickAdd">＋ Transaksi</button></div>
+<div class="balance-card"><div class="muted-light">Total saldo semua dompet</div><div class="balance" id="totalBalance">Rp0</div><div class="balance-foot"><span id="monthSummary">Bulan ini</span><span id="syncStatus">● Lokal</span></div></div>
+<div class="stats-grid"><article class="stat"><span class="muted">Pemasukan bulan ini</span><strong class="positive" id="incomeTotal">Rp0</strong></article><article class="stat"><span class="muted">Pengeluaran bulan ini</span><strong class="negative" id="expenseTotal">Rp0</strong></article></div>
+<section class="panel"><div class="section-title"><h2>Anggaran berjalan</h2><button class="text-btn" data-goto="budget">Lihat semua</button></div><div id="budgetOverview" class="empty">Belum ada anggaran.</div></section>
+<section class="panel"><div class="section-title"><h2>Transaksi terbaru</h2><button class="text-btn" data-goto="transactions">Lihat semua</button></div><div id="recentList" class="list"></div></section>
+</section>
+<section id="transactions" class="page"><div class="page-head"><div><p class="eyebrow">CATATAN</p><h1>Transaksi</h1></div><button class="primary" id="addTransaction">＋ Tambah</button></div><div class="filters"><select id="txFilter"><option value="all">Semua transaksi</option><option value="income">Pemasukan</option><option value="expense">Pengeluaran</option></select><input id="txSearch" placeholder="Cari transaksi…"></div><div id="transactionList" class="panel list"></div></section>
+<section id="budget" class="page"><div class="page-head"><div><p class="eyebrow">RENCANA</p><h1>Anggaran bulanan</h1></div><button class="primary" id="addBudget">＋ Budget</button></div><div id="budgetList" class="stack"></div></section>
+<section id="reports" class="page"><div class="page-head"><div><p class="eyebrow">INSIGHT</p><h1>Laporan</h1></div><input type="month" id="reportMonth"></div><div class="stats-grid"><article class="stat"><span class="muted">Pemasukan</span><strong class="positive" id="reportIncome">Rp0</strong></article><article class="stat"><span class="muted">Pengeluaran</span><strong class="negative" id="reportExpense">Rp0</strong></article></div><section class="panel"><h2>Arus kas</h2><canvas id="cashChart" height="210"></canvas></section><section class="panel"><h2>Pengeluaran per kategori</h2><div id="categoryReport" class="stack"></div></section></section>
+<section id="more" class="page"><div class="page-head"><div><p class="eyebrow">PENGELOLAAN</p><h1>Fitur lainnya</h1></div></div>
+<div class="more-grid">
+<button class="feature panel" data-modal="wallet"><b>◫</b><strong>Dompet</strong><small>Kelola rekening & tunai</small></button>
+<button class="feature panel" data-modal="goal"><b>◎</b><strong>Target tabungan</strong><small>Kejar tujuan finansial</small></button>
+<button class="feature panel" data-modal="recurring"><b>↻</b><strong>Transaksi rutin</strong><small>Catat berulang</small></button>
+<button class="feature panel" data-modal="debt"><b>⇄</b><strong>Utang & cicilan</strong><small>Pantau kewajiban</small></button>
+<button class="feature panel" data-modal="calendar"><b>▦</b><strong>Kalender</strong><small>Lihat transaksi per tanggal</small></button>
+<button class="feature panel" data-modal="backup"><b>⇧</b><strong>Backup & restore</strong><small>Ekspor atau pulihkan data</small></button>
+</div>
+<section class="panel account-panel"><h2>Akun & sinkronisasi</h2><p id="accountInfo" class="muted">Mode lokal — data tersimpan di perangkat ini.</p><button id="logoutBtn" class="secondary hidden">Keluar dari akun</button><button id="showAuthBtn" class="secondary">Masuk untuk sinkronisasi</button></section>
+</section>
+</main>
+</div>
+<dialog id="modal"><form id="modalForm" method="dialog"><div class="modal-head"><h2 id="modalTitle">Tambah</h2><button type="button" id="closeModal" class="icon-btn">✕</button></div><div id="modalBody"></div><div class="modal-actions"><button type="button" class="secondary" id="cancelModal">Batal</button><button type="submit" class="primary" id="saveModal">Simpan</button></div></form></dialog>
+<div id="toast" role="status"></div>
+<script type="module" src="app.js"></script>
+</body></html>
