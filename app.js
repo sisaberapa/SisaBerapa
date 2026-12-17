@@ -15,7 +15,13 @@ const fmt = n =>
     maximumFractionDigits: 0
   }).format(Number(n) || 0);
 
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+};
 const monthNow = () => today().slice(0, 7);
 
 // ==========================================
@@ -95,6 +101,7 @@ let mode = "local";
 let modalAction = null;
 let activePage = "dashboard";
 let selectedWalletId = null;
+let walletDetailMonth = monthNow();
 let dashboardMonth = monthNow();
 let transactionMonth = monthNow();
 let budgetMonth = monthNow();
@@ -1345,61 +1352,141 @@ function renderWalletDetail() {
 
   const month = $("#walletDetailMonth")?.value || walletDetailMonth || monthNow();
   walletDetailMonth = month;
+  const periodEnd = `${month}-31`;
 
-  const relevant = data.transactions
-    .filter(t => t.walletId === wallet.id || (t.type === "transfer" && t.toWalletId === wallet.id))
-    .filter(t => t.date && t.date <= `${month}-31`)
-    .slice()
-    .sort((a, b) => a.date.localeCompare(b.date));
+  // Gabungkan transaksi dompet dan alokasi tabungan agar saldo berjalan
+  // di riwayat sama dengan perhitungan saldo tersedia.
+  const events = [];
+
+  data.transactions.forEach((transaction, index) => {
+    const belongsToWallet =
+      transaction.walletId === wallet.id ||
+      (transaction.type === "transfer" && transaction.toWalletId === wallet.id);
+
+    if (!belongsToWallet || !transaction.date || transaction.date > periodEnd) return;
+
+    events.push({
+      date: transaction.date,
+      order: index,
+      kind: "transaction",
+      transaction
+    });
+  });
+
+  data.goalTransactions.forEach((entry, index) => {
+    if (entry.walletId !== wallet.id || !entry.date || entry.date > periodEnd) return;
+
+    const goal = data.goals.find(item => item.id === entry.goalId);
+    events.push({
+      date: entry.date,
+      order: data.transactions.length + index,
+      kind: "goal",
+      goalTransaction: entry,
+      goalName: goal?.name || "Target tabungan"
+    });
+  });
+
+  events.sort((a, b) =>
+    a.date.localeCompare(b.date) || a.order - b.order
+  );
 
   let running = Number(wallet.balance || 0);
-  const ledger = relevant.map(t => {
-    let signed = 0;
-    let label = t.category || (t.type === "transfer" ? "Transfer" : "Transaksi");
-    let direction = "";
 
-    if (t.type === "income" && t.walletId === wallet.id) {
-      signed = Number(t.amount || 0);
-      direction = "Masuk";
-    } else if (t.type === "expense" && t.walletId === wallet.id) {
-      signed = -Number(t.amount || 0);
-      direction = "Keluar";
-    } else if (t.type === "transfer" && t.walletId === wallet.id) {
-      signed = -Number(t.amount || 0);
-      direction = `Transfer ke ${walletName(t.toWalletId)}`;
-      label = "Transfer keluar";
-    } else if (t.type === "transfer" && t.toWalletId === wallet.id) {
-      signed = Number(t.amount || 0);
-      direction = `Transfer dari ${walletName(t.walletId)}`;
-      label = "Transfer masuk";
+  const ledger = events.map(event => {
+    let signed = 0;
+    let label = "";
+    let direction = "";
+    let title = "";
+
+    if (event.kind === "goal") {
+      const entry = event.goalTransaction;
+      const amount = Number(entry.amount || 0);
+      const isDeposit = entry.type === "deposit";
+
+      signed = isDeposit ? -amount : amount;
+      label = isDeposit ? "Alokasi tabungan" : "Penarikan tabungan";
+      direction = isDeposit
+        ? `Dialokasikan ke ${event.goalName}`
+        : `Ditarik dari ${event.goalName}`;
+      title = event.goalName;
+    } else {
+      const t = event.transaction;
+      title = t.title || "Transaksi";
+      label = t.category || (t.type === "transfer" ? "Transfer" : "Transaksi");
+
+      if (t.type === "income" && t.walletId === wallet.id) {
+        signed = Number(t.amount || 0);
+        direction = "Pemasukan";
+      } else if (t.type === "expense" && t.walletId === wallet.id) {
+        signed = -Number(t.amount || 0);
+        direction = "Pengeluaran";
+      } else if (t.type === "transfer" && t.walletId === wallet.id) {
+        signed = -Number(t.amount || 0);
+        label = "Transfer keluar";
+        direction = `Transfer ke ${walletName(t.toWalletId)}`;
+      } else if (t.type === "transfer" && t.toWalletId === wallet.id) {
+        signed = Number(t.amount || 0);
+        label = "Transfer masuk";
+        direction = `Transfer dari ${walletName(t.walletId)}`;
+      }
     }
 
     running += signed;
-    return { transaction: t, signed, balance: running, direction, label };
+
+    return {
+      date: event.date,
+      kind: event.kind,
+      transaction: event.transaction || null,
+      signed,
+      balance: running,
+      direction,
+      label,
+      title
+    };
   });
 
-  const monthRows = ledger.filter(row => row.transaction.date.startsWith(month));
+  const monthRows = ledger.filter(row => row.date.startsWith(month));
+
   const totals = monthRows.reduce((acc, row) => {
+    if (row.kind === "goal") {
+      if (row.signed < 0) acc.savingsAllocated += Math.abs(row.signed);
+      if (row.signed > 0) acc.savingsWithdrawn += row.signed;
+      return acc;
+    }
+
     const t = row.transaction;
     if (t.type === "income" && t.walletId === wallet.id) acc.income += Number(t.amount || 0);
     if (t.type === "expense" && t.walletId === wallet.id) acc.expense += Number(t.amount || 0);
     if (t.type === "transfer" && t.toWalletId === wallet.id) acc.transferIn += Number(t.amount || 0);
     if (t.type === "transfer" && t.walletId === wallet.id) acc.transferOut += Number(t.amount || 0);
     return acc;
-  }, { income: 0, expense: 0, transferIn: 0, transferOut: 0 });
+  }, {
+    income: 0,
+    expense: 0,
+    transferIn: 0,
+    transferOut: 0,
+    savingsAllocated: 0,
+    savingsWithdrawn: 0
+  });
 
   const currentBalance = walletBalance(wallet);
+
   const rowsHtml = monthRows.slice().reverse().map(row => {
-    const t = row.transaction;
     const positive = row.signed > 0;
-    const sign = row.signed > 0 ? "+" : row.signed < 0 ? "−" : "";
-    const typeClass = row.signed > 0 ? "positive" : row.signed < 0 ? "negative" : "";
+    const sign = positive ? "+" : row.signed < 0 ? "−" : "";
+    const typeClass = positive ? "positive" : row.signed < 0 ? "negative" : "";
+    const icon = row.kind === "goal"
+      ? "◎"
+      : row.transaction?.type === "transfer"
+        ? "↔"
+        : positive ? "↙" : "↗";
+
     return `
       <div class="wallet-ledger-row">
-        <div class="wallet-ledger-icon">${t.type === "transfer" ? "↔" : positive ? "↙" : "↗"}</div>
+        <div class="wallet-ledger-icon">${icon}</div>
         <div class="wallet-ledger-meta">
-          <strong>${esc(t.title || "Transaksi")}</strong>
-          <small>${esc(row.label)} · ${esc(t.date)}${t.type === "transfer" ? ` · ${esc(row.direction)}` : ""}</small>
+          <strong>${esc(row.title)}</strong>
+          <small>${esc(row.label)} · ${esc(row.date)} · ${esc(row.direction)}</small>
         </div>
         <div class="wallet-ledger-values">
           <strong class="${typeClass}">${sign}${fmt(Math.abs(row.signed))}</strong>
@@ -1427,20 +1514,21 @@ function renderWalletDetail() {
       <article><small>Pengeluaran</small><strong class="negative">${fmt(totals.expense)}</strong></article>
       <article><small>Transfer masuk</small><strong>${fmt(totals.transferIn)}</strong></article>
       <article><small>Transfer keluar</small><strong>${fmt(totals.transferOut)}</strong></article>
+      <article><small>Alokasi tabungan</small><strong class="negative">${fmt(totals.savingsAllocated)}</strong></article>
+      <article><small>Penarikan tabungan</small><strong class="positive">${fmt(totals.savingsWithdrawn)}</strong></article>
     </div>
     <section class="panel wallet-ledger">
-      <div class="section-title"><h2>Riwayat transaksi</h2><span class="muted">${monthRows.length} transaksi</span></div>
-      ${rowsHtml || '<div class="empty">Belum ada transaksi pada periode ini.</div>'}
+      <div class="section-title"><h2>Riwayat transaksi</h2><span class="muted">${monthRows.length} aktivitas</span></div>
+      ${rowsHtml || '<div class="empty">Belum ada aktivitas pada periode ini.</div>'}
     </section>
   `;
 
   $("#backToWallets").onclick = closeWalletDetail;
-  $("#walletDetailMonth").onchange = e => {
-    walletDetailMonth = e.target.value || monthNow();
+  $("#walletDetailMonth").onchange = event => {
+    walletDetailMonth = event.target.value || monthNow();
     renderWalletDetail();
   };
 }
-
 
 function bindWalletActions() {
   [
@@ -1572,9 +1660,13 @@ function deleteWallet(walletId) {
     t.toWalletId === walletId
   );
 
-  if (hasTransactions) {
+  const hasSavingsHistory = data.goalTransactions.some(
+    entry => entry.walletId === walletId
+  );
+
+  if (hasTransactions || hasSavingsHistory) {
     toast(
-      "Wallet memiliki riwayat transaksi. Tidak dapat dihapus agar riwayat tetap aman."
+      "Wallet memiliki riwayat transaksi atau alokasi tabungan. Tidak dapat dihapus agar riwayat tetap aman."
     );
     return;
   }
@@ -1589,7 +1681,7 @@ function deleteWallet(walletId) {
   }
 
   const confirmed = confirm(
-    `Hapus wallet ${wallet.name}?\n\nWallet ini tidak memiliki transaksi dan saldonya nol.`
+    `Hapus wallet ${wallet.name}?\n\nWallet ini tidak memiliki riwayat transaksi dan saldonya nol.`
   );
 
   if (!confirmed) return;
