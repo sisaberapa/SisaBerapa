@@ -332,6 +332,10 @@ function nav(page) {
     drawReport();
   }
 
+  if (page === "goals") {
+    renderGoals();
+  }
+
   render();
 }
 
@@ -381,6 +385,7 @@ function render() {
 
   renderBudgets();
   renderWallets();
+  renderGoals();
 
   $("#reportMonth").value =
     $("#reportMonth").value || monthNow();
@@ -391,6 +396,116 @@ function render() {
 }
 
 // ==========================================
+
+// ==========================================
+// SAVING GOALS PAGE
+// ==========================================
+
+function renderGoals() {
+  const host = $("#goalList");
+  if (!host) return;
+
+  const goals = Array.isArray(data.goals) ? data.goals : [];
+  const savedTotal = goals.reduce((n, g) => n + Number(g.saved || 0), 0);
+  const targetTotal = goals.reduce((n, g) => n + Number(g.target || 0), 0);
+  const completed = goals.filter(g => Number(g.target) > 0 && Number(g.saved || 0) >= Number(g.target)).length;
+
+  $("#goalsSavedTotal").textContent = fmt(savedTotal);
+  $("#goalsTargetTotal").textContent = fmt(targetTotal);
+  $("#goalsCompleted").textContent = `${completed} / ${goals.length}`;
+
+  host.innerHTML = goals.map(goal => {
+    const target = Math.max(0, Number(goal.target || 0));
+    const saved = Math.max(0, Number(goal.saved || 0));
+    const pct = target > 0 ? Math.min(100, Math.round(saved / target * 100)) : 0;
+    const done = target > 0 && saved >= target;
+    return `
+      <article class="goal-card">
+        <div class="goal-card-head">
+          <div><span class="eyebrow">${done ? "TARGET TERCAPAI" : "TARGET TABUNGAN"}</span>
+          <h2>${esc(goal.name || "Target tanpa nama")}</h2></div>
+          <span class="goal-percent">${pct}%</span>
+        </div>
+        <div class="goal-progress"><span style="width:${pct}%"></span></div>
+        <div class="goal-amounts"><strong>${fmt(saved)}</strong><span>dari ${fmt(target)}</span></div>
+        <p class="goal-remaining">${done ? "Selamat! Target sudah tercapai." : `Kurang ${fmt(Math.max(0, target - saved))} lagi`}</p>
+        <div class="goal-actions">
+          <button class="primary" data-goal-action="add" data-goal-id="${esc(goal.id)}">＋ Tambah tabungan</button>
+          <button class="secondary" data-goal-action="edit" data-goal-id="${esc(goal.id)}">Edit</button>
+          <button class="secondary" data-goal-action="delete" data-goal-id="${esc(goal.id)}">Hapus</button>
+        </div>
+      </article>`;
+  }).join("") || '<div class="panel empty goal-empty">Belum ada target tabungan. Buat target pertama, misalnya Dana darurat, Liburan, atau Gadget baru.</div>';
+}
+
+function openGoalForm(goal = null) {
+  const editing = Boolean(goal);
+  openModal(
+    editing ? "Edit target tabungan" : "Buat target tabungan",
+    `
+      ${field("Nama target", "name", "text", goal?.name || "")}
+      ${field("Nominal target (Rp)", "target", "number", goal ? String(goal.target) : "", 'min="1" step="1"')}
+      ${field("Tabungan saat ini (Rp)", "saved", "number", goal ? String(goal.saved || 0) : "0", 'min="0" step="1"')}
+    `,
+    values => {
+      const name = String(values.name || "").trim();
+      const target = Number(values.target);
+      const saved = Number(values.saved);
+      if (!name) { toast("Nama target wajib diisi."); return false; }
+      if (!Number.isFinite(target) || target <= 0 || !Number.isFinite(saved) || saved < 0) {
+        toast("Nominal target atau tabungan tidak valid."); return false;
+      }
+      if (editing) {
+        goal.name = name;
+        goal.target = target;
+        goal.saved = saved;
+      } else {
+        data.goals.push({ id: crypto.randomUUID(), name, target, saved, createdAt: today() });
+      }
+      persist();
+      toast(editing ? "Target berhasil diperbarui." : "Target tabungan dibuat.");
+    }
+  );
+}
+
+function addGoalSavings(goal) {
+  openModal(
+    "Tambah tabungan",
+    `
+      <p class="muted">Target: <strong>${esc(goal.name)}</strong></p>
+      <p class="muted">Terkumpul saat ini: <strong>${fmt(goal.saved || 0)}</strong></p>
+      ${field("Nominal yang ditambahkan (Rp)", "amount", "number", "", 'min="1" step="1"')}
+    `,
+    values => {
+      const amount = Number(values.amount);
+      if (!Number.isFinite(amount) || amount <= 0) {
+        toast("Nominal tabungan harus lebih dari nol."); return false;
+      }
+      goal.saved = Number(goal.saved || 0) + amount;
+      persist();
+      toast("Tabungan berhasil ditambahkan.");
+    }
+  );
+}
+
+$("#addGoalBtn")?.addEventListener("click", () => openGoalForm());
+
+$("#goalList")?.addEventListener("click", event => {
+  const button = event.target.closest("[data-goal-action]");
+  if (!button) return;
+  const goal = data.goals.find(item => item.id === button.dataset.goalId);
+  if (!goal) return;
+  const action = button.dataset.goalAction;
+  if (action === "add") addGoalSavings(goal);
+  if (action === "edit") openGoalForm(goal);
+  if (action === "delete") {
+    if (!confirm(`Hapus target "${goal.name}"?`)) return;
+    data.goals = data.goals.filter(item => item.id !== goal.id);
+    persist();
+    toast("Target tabungan dihapus.");
+  }
+});
+
 // ==========================================
 // WALLET PAGE
 // ==========================================
@@ -1325,14 +1440,16 @@ function openFeature(type) {
       `,
 
       v => {
-        data.goals.push({
-          ...v,
-          id: crypto.randomUUID(),
-          target: Number(v.target),
-          saved: Number(v.saved)
-        });
-
+        const name = String(v.name || "").trim();
+        const target = Number(v.target);
+        const saved = Number(v.saved);
+        if (!name || !Number.isFinite(target) || target <= 0 || !Number.isFinite(saved) || saved < 0) {
+          toast("Data target tabungan tidak valid.");
+          return false;
+        }
+        data.goals.push({ id: crypto.randomUUID(), name, target, saved, createdAt: today() });
         persist();
+        toast("Target tabungan dibuat.");
       }
     ],
 

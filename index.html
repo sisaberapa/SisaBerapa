@@ -4,7 +4,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#111827"><meta name="description" content="SisaBerapa — personal budget tracker">
 <link rel="manifest" href="manifest.json"><link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="style.css?v=2"><title>SisaBerapa</title>
+<link rel="stylesheet" href="style.css?v=3"><title>SisaBerapa</title>
 </head>
 <body>
 <div id="app">
@@ -54,13 +54,26 @@
 <section id="more" class="page"><div class="page-head"><div><p class="eyebrow">PENGELOLAAN</p><h1>Fitur lainnya</h1></div></div>
 <div class="more-grid">
 <button class="feature panel" data-goto="wallets"><b>◫</b><strong>Dompet</strong><small>Kelola rekening & tunai</small></button>
-<button class="feature panel" data-modal="goal"><b>◎</b><strong>Target tabungan</strong><small>Kejar tujuan finansial</small></button>
+<button class="feature panel" data-goto="goals"><b>◎</b><strong>Target tabungan</strong><small>Kejar tujuan finansial</small></button>
 <button class="feature panel" data-modal="recurring"><b>↻</b><strong>Transaksi rutin</strong><small>Catat berulang</small></button>
 <button class="feature panel" data-modal="debt"><b>⇄</b><strong>Utang & cicilan</strong><small>Pantau kewajiban</small></button>
 <button class="feature panel" data-modal="calendar"><b>▦</b><strong>Kalender</strong><small>Lihat transaksi per tanggal</small></button>
 <button class="feature panel" data-modal="backup"><b>⇧</b><strong>Backup & restore</strong><small>Ekspor atau pulihkan data</small></button>
 </div>
 <section class="panel account-panel"><h2>Akun & sinkronisasi</h2><p id="accountInfo" class="muted">Mode lokal — data tersimpan di perangkat ini.</p><button id="logoutBtn" class="secondary hidden">Keluar dari akun</button><button id="showAuthBtn" class="secondary">Masuk untuk sinkronisasi</button></section>
+</section>
+
+<section id="goals" class="page">
+  <div class="page-head">
+    <div><p class="eyebrow">RENCANA KEUANGAN</p><h1>Target tabungan</h1></div>
+    <button class="primary" id="addGoalBtn">＋ Target baru</button>
+  </div>
+  <div class="goal-summary panel">
+    <div><span class="muted">Total tabungan terkumpul</span><strong id="goalsSavedTotal">Rp0</strong></div>
+    <div><span class="muted">Total target</span><strong id="goalsTargetTotal">Rp0</strong></div>
+    <div><span class="muted">Target tercapai</span><strong id="goalsCompleted">0</strong></div>
+  </div>
+  <div id="goalList" class="goal-grid"></div>
 </section>
 </main>
 </div>

@@ -282,3 +282,32 @@ body {
   .wallet-detail-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
   .wallet-detail-current{font-size:25px}
 }
+
+
+/* ==========================================
+   SAVING GOALS PAGE
+========================================== */
+.goal-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:8px 0 18px}
+.goal-summary>div{display:flex;flex-direction:column;gap:7px;min-width:0}
+.goal-summary strong{font-size:20px;overflow-wrap:anywhere}
+.goal-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.goal-card{min-width:0;padding:20px;background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow)}
+.goal-card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.goal-card-head .eyebrow{margin-bottom:6px}
+.goal-card-head h2{margin:0;font-size:17px;overflow-wrap:anywhere}
+.goal-percent{flex:none;padding:7px 10px;border-radius:10px;background:var(--soft);color:var(--accent);font-size:13px;font-weight:800}
+.goal-progress{height:10px;margin:19px 0 10px;background:var(--line);border-radius:20px;overflow:hidden}
+.goal-progress span{display:block;height:100%;background:linear-gradient(90deg,#16a477,#55c69b);border-radius:20px}
+.goal-amounts{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap}
+.goal-amounts strong{font-size:19px}
+.goal-amounts span,.goal-remaining{font-size:12px;color:var(--muted)}
+.goal-remaining{margin:7px 0 15px}
+.goal-actions{display:flex;gap:7px;flex-wrap:wrap;padding-top:13px;border-top:1px solid var(--line)}
+.goal-actions button{padding:8px 11px;border-radius:9px;font-size:11px;font-weight:700}
+.goal-empty{grid-column:1/-1}
+@media(max-width:650px){
+  .goal-summary{grid-template-columns:1fr 1fr}
+  .goal-summary>div:last-child{grid-column:1/-1}
+  .goal-grid{grid-template-columns:1fr}
+  .goal-card{padding:16px}
+}
