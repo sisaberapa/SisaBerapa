@@ -420,19 +420,19 @@ function render() {
   $("#incomeTotal").textContent = fmt(sum(tx, "income"));
   $("#expenseTotal").textContent = fmt(sum(tx, "expense"));
 
-  $("#monthLabel").textContent =
-    new Date().toLocaleDateString("id-ID", {
-      month: "long",
-      year: "numeric"
-    });
+ 
+const [year, month] = selectedMonth.split("-").map(Number);
 
-  const [year, month] = selectedMonth.split("-").map(Number);
+const periodLabel = new Date(year, month - 1, 1)
+  .toLocaleDateString("id-ID", {
+    month: "long",
+    year: "numeric"
+  });
 
-  $("#monthSummary").textContent =
-    new Date(year, month - 1, 1).toLocaleDateString("id-ID", {
-      month: "long",
-      year: "numeric"
-    });
+$("#monthLabel").textContent = periodLabel;
+$("#monthSummary").textContent = periodLabel;
+updateDashboardPeriodLabels(periodLabel);
+
 
   $("#recentList").innerHTML = tx
     .slice()
@@ -460,6 +460,29 @@ function render() {
 }
 
 // ==========================================
+
+function updateDashboardPeriodLabels(periodLabel) {
+  const dashboard = $("#dashboard");
+  if (!dashboard) return;
+
+  dashboard.querySelectorAll("*").forEach(element => {
+    if (element.children.length > 0) return;
+
+    const text = element.textContent.trim();
+
+    if (text === "Pemasukan bulan ini") {
+      element.textContent = `Pemasukan ${periodLabel}`;
+    }
+
+    if (text === "Pengeluaran bulan ini") {
+      element.textContent = `Pengeluaran ${periodLabel}`;
+    }
+
+    if (text === "Arus kas bulan ini") {
+      element.textContent = `Arus kas ${periodLabel}`;
+    }
+  });
+}
 
 // ==========================================
 // DASHBOARD WIDGETS
@@ -521,8 +544,145 @@ function renderDashboardWidgets(
     </div>`;
   }).join("") || '<div class="empty">Belum ada anggaran untuk bulan ini.</div>';
 
-  drawDashboardChart(income, expense);
+ 
+drawDashboardChart(income, expense);
 renderDashboardCategoryBreakdown(monthTransactions, selectedMonth);
+renderDashboardTrend(selectedMonth);
+
+}
+
+function renderDashboardTrend(selectedMonth) {
+  const categoryPanel = $("#dashboardCategoryBreakdown");
+  if (!categoryPanel) return;
+
+  let panel = $("#dashboardTrendPanel");
+
+  if (!panel) {
+    categoryPanel.insertAdjacentHTML("afterend", `
+      <section class="panel" id="dashboardTrendPanel"
+        style="margin-top:14px;padding:18px;">
+        <div class="section-title">
+          <h2>Tren keuangan 6 bulan</h2>
+          <p class="muted">Perbandingan pemasukan dan pengeluaran</p>
+        </div>
+        <p class="muted" id="dashboardTrendRange"></p>
+        <canvas id="dashboardTrendChart"
+          style="display:block;width:100%;height:230px;"></canvas>
+        <div style="display:flex;justify-content:center;gap:20px;flex-wrap:wrap;margin-top:10px;font-size:12px;">
+          <span style="color:#16a477;">● Pemasukan</span>
+          <span style="color:#df626c;">● Pengeluaran</span>
+        </div>
+      </section>
+    `);
+  }
+
+  const [year, month] = selectedMonth.split("-").map(Number);
+  const months = [];
+
+  for (let i = 5; i >= 0; i--) {
+    const date = new Date(year, month - 1 - i, 1);
+    const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
+    const transactions = monthTx(key);
+
+    months.push({
+      key,
+      label: date.toLocaleDateString("id-ID", { month: "short" }),
+      income: sum(transactions, "income"),
+      expense: sum(transactions, "expense")
+    });
+  }
+
+  const firstDate = new Date(year, month - 6, 1);
+  const lastDate = new Date(year, month - 1, 1);
+
+  $("#dashboardTrendRange").textContent =
+    `${firstDate.toLocaleDateString("id-ID", { month: "short", year: "numeric" })} – ${lastDate.toLocaleDateString("id-ID", { month: "short", year: "numeric" })}`;
+
+  const canvas = $("#dashboardTrendChart");
+  const width = Math.max(260, canvas.clientWidth || 600);
+  const height = 230;
+  const dpr = window.devicePixelRatio || 1;
+
+  canvas.width = width * dpr;
+  canvas.height = height * dpr;
+
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, width, height);
+
+  const pad = { left: 58, right: 15, top: 18, bottom: 35 };
+  const chartWidth = width - pad.left - pad.right;
+  const chartHeight = height - pad.top - pad.bottom;
+
+  const maxValue = Math.max(
+    1,
+    ...months.flatMap(m => [m.income, m.expense])
+  );
+
+  const x = i => pad.left + chartWidth * i / 5;
+  const y = value => pad.top + chartHeight * (1 - value / maxValue);
+
+  const muted = getComputedStyle(document.documentElement)
+    .getPropertyValue("--muted").trim() || "#9aa8b5";
+
+  const border = getComputedStyle(document.documentElement)
+    .getPropertyValue("--border").trim() || "#34424d";
+
+  ctx.font = "10px sans-serif";
+  ctx.textAlign = "right";
+  ctx.fillStyle = muted;
+  ctx.strokeStyle = border;
+
+  for (let i = 0; i <= 4; i++) {
+    const value = maxValue * (4 - i) / 4;
+    const posY = pad.top + chartHeight * i / 4;
+
+    ctx.beginPath();
+    ctx.moveTo(pad.left, posY);
+    ctx.lineTo(width - pad.right, posY);
+    ctx.stroke();
+
+    const label = value >= 1000000
+      ? `Rp${(value / 1000000).toFixed(1)}jt`
+      : value >= 1000
+        ? `Rp${Math.round(value / 1000)}rb`
+        : `Rp${Math.round(value)}`;
+
+    ctx.fillText(label, pad.left - 8, posY + 3);
+  }
+
+  const series = [
+    { key: "income", color: "#16a477" },
+    { key: "expense", color: "#df626c" }
+  ];
+
+  series.forEach(item => {
+    ctx.beginPath();
+    ctx.strokeStyle = item.color;
+    ctx.lineWidth = 2.5;
+
+    months.forEach((m, i) => {
+      if (i === 0) ctx.moveTo(x(i), y(m[item.key]));
+      else ctx.lineTo(x(i), y(m[item.key]));
+    });
+
+    ctx.stroke();
+
+    months.forEach((m, i) => {
+      ctx.beginPath();
+      ctx.arc(x(i), y(m[item.key]), 4, 0, Math.PI * 2);
+      ctx.fillStyle = item.color;
+      ctx.fill();
+    });
+  });
+
+  ctx.font = "10px sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillStyle = muted;
+
+  months.forEach((m, i) => {
+    ctx.fillText(m.label, x(i), height - 12);
+  });
 }
 
 function renderDashboardCategoryBreakdown(monthTransactions, selectedMonth) {
