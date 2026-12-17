@@ -492,7 +492,7 @@ const periodLabel = new Date(year, month - 1, 1)
     year: "numeric"
   });
 
-$("#monthLabel").textContent = periodLabel;
+updateHeaderPeriodLabel();
 $("#monthSummary").textContent = periodLabel;
 updateDashboardPeriodLabels(periodLabel);
 
@@ -508,6 +508,28 @@ updateDashboardPeriodLabels(periodLabel);
   $("#transactionList").innerHTML =
     filterTx().map(t => txHtml(t, true)).join("") ||
     '<div class="empty">Belum ada transaksi.</div>';
+  
+const txMonthData = monthTx(transactionMonth);
+const txSummary = $("#txMonthSummary");
+
+if (txSummary) {
+  const txPeriodLabel = new Date(`${transactionMonth}-01T00:00:00`)
+    .toLocaleDateString("id-ID", {
+      month: "long",
+      year: "numeric"
+    });
+
+  txSummary.innerHTML = `
+    <article class="stat">
+      <span class="muted">Pemasukan ${txPeriodLabel}</span>
+      <strong class="positive">${fmt(sum(txMonthData, "income"))}</strong>
+    </article>
+    <article class="stat">
+      <span class="muted">Pengeluaran ${txPeriodLabel}</span>
+      <strong class="negative">${fmt(sum(txMonthData, "expense"))}</strong>
+    </article>
+  `;
+}
 
 const txMonthData = monthTx(transactionMonth);
 const txSummary = $("#txMonthSummary");
@@ -547,6 +569,28 @@ if (txSummary) {
 
 // ==========================================
 
+
+function updateHeaderPeriodLabel() {
+  let selected = dashboardMonth || monthNow();
+
+  if (activePage === "transactions") {
+    selected = transactionMonth || monthNow();
+  } else if (activePage === "budget") {
+    selected = budgetMonth || monthNow();
+  } else if (activePage === "reports") {
+    selected = $("#reportMonth")?.value || monthNow();
+  }
+
+  const [year, month] = selected.split("-").map(Number);
+
+  const label = new Date(year, month - 1, 1)
+    .toLocaleDateString("id-ID", {
+      month: "long",
+      year: "numeric"
+    });
+
+  $("#monthLabel").textContent = label;
+}
 
 function updateDashboardPeriodLabels(periodLabel) {
   const dashboard = $("#dashboard");
