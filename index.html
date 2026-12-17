@@ -4,12 +4,12 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#111827"><meta name="description" content="SisaBerapa — personal budget tracker">
 <link rel="manifest" href="manifest.json"><link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="style.css?v=4"><title>SisaBerapa</title>
+<link rel="stylesheet" href="style.css?v=5"><title>SisaBerapa</title>
 </head>
 <body>
 <div id="app">
 <header class="topbar"><div><div class="brand">Sisa<span>Berapa</span></div><small id="monthLabel">Keuanganmu, lebih terarah.</small></div><div class="top-actions"><button id="themeBtn" class="icon-btn" title="Ganti tema">◐</button><button id="accountBtn" class="avatar">A</button></div></header>
-<div id="authGate" class="auth-wrap hidden"><section class="panel auth-card"><h1>Selamat datang</h1><p class="muted">Masuk atau buat akun untuk menyinkronkan data antarperangkat.</p><label>Email<input id="authEmail" type="email" placeholder="nama@email.com" autocomplete="email"></label><label>Password<input id="authPassword" type="password" placeholder="Minimal 6 karakter" autocomplete="current-password"></label><div class="row"><button id="loginBtn" class="primary">Masuk</button><button id="signupBtn" class="secondary">Buat akun</button></div><p id="authMsg" class="hint"></p><p class="hint">Demo lokal: aplikasi dapat dicoba tanpa login, tetapi data hanya tersimpan di perangkat ini.</p><button id="localBtn" class="text-btn">Lanjutkan tanpa akun</button></section></div>
+<div id="authGate" class="auth-wrap hidden"><section class="panel auth-card"><h1>Selamat datang</h1><p class="muted">Masuk atau buat akun untuk mengakses dan menyinkronkan data keuangan SisaBerapa.</p><label>Email<input id="authEmail" type="email" placeholder="nama@email.com" autocomplete="email"></label><label>Password<input id="authPassword" type="password" placeholder="Minimal 6 karakter" autocomplete="current-password"></label><div class="row"><button id="loginBtn" class="primary">Masuk</button><button id="signupBtn" class="secondary">Buat akun</button></div><p id="authMsg" class="hint"></p><p class="hint">Login diperlukan untuk membuka dashboard dan seluruh fitur keuangan.</p></section></div>
 <main id="mainContent">
 <nav class="tabs" aria-label="Navigasi"><button data-page="dashboard" class="active">Ringkasan</button><button data-page="wallets">Dompet</button><button data-page="transactions">Transaksi</button><button data-page="budget">Budget</button><button data-page="reports">Laporan</button><button data-page="more">Lainnya</button></nav>
 <section id="dashboard" class="page active">
