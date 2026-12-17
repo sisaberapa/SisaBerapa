@@ -412,16 +412,28 @@ function ensureDashboardPeriodControl() {
 function render() {
   ensureDashboardPeriodControl();
 
-  const [year, month] = selectedMonth.split("-").map(Number);
-const periodDate = new Date(year, month - 1, 1);
-const periodLabel = periodDate.toLocaleDateString("id-ID", {
-  month: "long",
-  year: "numeric"
-});
+  const selectedMonth = dashboardMonth || monthNow();
+  const tx = monthTx(selectedMonth);
 
-$("#monthLabel").textContent = periodLabel;
-$("#monthSummary").textContent = periodLabel;
-updateDashboardPeriodLabels(periodLabel);
+  $("#totalBalance").textContent = fmt(totalBalance());
+
+  $("#incomeTotal").textContent = fmt(sum(tx, "income"));
+  $("#expenseTotal").textContent = fmt(sum(tx, "expense"));
+
+  $("#monthLabel").textContent =
+    new Date().toLocaleDateString("id-ID", {
+      month: "long",
+      year: "numeric"
+    });
+
+  const [year, month] = selectedMonth.split("-").map(Number);
+
+  $("#monthSummary").textContent =
+    new Date(year, month - 1, 1).toLocaleDateString("id-ID", {
+      month: "long",
+      year: "numeric"
+    });
+
   $("#recentList").innerHTML = tx
     .slice()
     .sort((a, b) => b.date.localeCompare(a.date))
@@ -511,185 +523,118 @@ function renderDashboardWidgets(
 
   drawDashboardChart(income, expense);
 renderDashboardCategoryBreakdown(monthTransactions, selectedMonth);
-renderDashboardTrend(selectedMonth);
 }
 
+function renderDashboardCategoryBreakdown(monthTransactions, selectedMonth) {
+  const canvas = $("#dashboardChart");
+  if (!canvas) return;
 
-function updateDashboardPeriodLabels(periodLabel) {
-  const dashboard = $("#dashboard");
-  if (!dashboard) return;
-
-  const labels = [
-    ["Pemasukan", `Pemasukan ${periodLabel}`],
-    ["Pengeluaran", `Pengeluaran ${periodLabel}`],
-    ["Arus kas", `Arus kas ${periodLabel}`]
-  ];
-
-  dashboard.querySelectorAll("*").forEach(element => {
-    if (element.children.length !== 0) return;
-
-    const current = element.textContent.trim();
-    const match = labels.find(([prefix]) =>
-      current === `${prefix} bulan ini` ||
-      current.startsWith(`${prefix} `)
-    );
-
-    if (match) element.textContent = match[1];
-  });
-}
-
-function renderDashboardTrend(selectedMonth) {
-  const categoryPanel = $("#dashboardCategoryBreakdown");
-  if (!categoryPanel) return;
-
-  let panel = $("#dashboardTrendPanel");
+  let panel = $("#dashboardCategoryBreakdown");
 
   if (!panel) {
-    categoryPanel.insertAdjacentHTML("afterend", `
-      <section class="panel" id="dashboardTrendPanel"
+    const chartPanel = canvas.closest(".panel") || canvas.parentElement;
+    if (!chartPanel) return;
+
+    chartPanel.insertAdjacentHTML("afterend", `
+      <section class="panel" id="dashboardCategoryBreakdown"
         style="margin-top:14px;padding:18px;">
         <div class="section-title" style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
           <div>
-            <h2 style="margin:0;">Tren keuangan 6 bulan</h2>
-            <p class="muted" style="margin:5px 0 0;">Pergerakan pemasukan dan pengeluaran</p>
+            <h2 style="margin:0;">Pengeluaran per kategori</h2>
+            <p class="muted" id="dashboardCategoryPeriod" style="margin:5px 0 0;">Periode terpilih</p>
           </div>
-          <span class="muted" id="dashboardTrendRange"></span>
+          <strong id="dashboardCategoryTotal"></strong>
         </div>
-        <div style="width:100%;margin-top:14px;">
-          <canvas id="dashboardTrendChart" role="img"
-            aria-label="Grafik tren pemasukan dan pengeluaran enam bulan terakhir"
-            style="display:block;width:100%;height:230px;"></canvas>
-        </div>
-        <div style="display:flex;justify-content:center;gap:20px;flex-wrap:wrap;margin-top:8px;font-size:12px;">
-          <span><i style="display:inline-block;width:9px;height:9px;border-radius:50%;background:#16a477;margin-right:6px;"></i>Pemasukan</span>
-          <span><i style="display:inline-block;width:9px;height:9px;border-radius:50%;background:#df626c;margin-right:6px;"></i>Pengeluaran</span>
+        <div id="dashboardCategoryContent"
+          style="display:flex;align-items:center;gap:24px;flex-wrap:wrap;margin-top:18px;">
         </div>
       </section>
     `);
-    panel = $("#dashboardTrendPanel");
+
+    panel = $("#dashboardCategoryBreakdown");
   }
 
-  const [year, month] = selectedMonth.split("-").map(Number);
-  const months = [];
+  const categories = {};
 
-  for (let offset = 5; offset >= 0; offset--) {
-    const date = new Date(year, month - 1 - offset, 1);
-    const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
-    const transactions = monthTx(key);
+  monthTransactions
+    .filter(transaction => transaction.type === "expense")
+    .forEach(transaction => {
+      const category =
+        String(transaction.category || "Lainnya").trim() || "Lainnya";
 
-    months.push({
-      key,
-      label: date.toLocaleDateString("id-ID", { month: "short" }),
-      income: sum(transactions, "income"),
-      expense: sum(transactions, "expense")
+      categories[category] =
+        (categories[category] || 0) +
+        Math.max(0, Number(transaction.amount || 0));
     });
-  }
 
-  const first = new Date(`${months[0].key}-01T00:00:00`);
-  const last = new Date(`${months[5].key}-01T00:00:00`);
+  const entries = Object.entries(categories)
+    .filter(([, amount]) => amount > 0)
+    .sort((a, b) => b[1] - a[1]);
 
-  $("#dashboardTrendRange").textContent =
-    `${first.toLocaleDateString("id-ID", { month: "short", year: "numeric" })} – ${last.toLocaleDateString("id-ID", { month: "short", year: "numeric" })}`;
-
-  const canvas = $("#dashboardTrendChart");
-  if (!canvas) return;
-
-  const width = Math.max(260, canvas.clientWidth || 600);
-  const height = 230;
-  const dpr = window.devicePixelRatio || 1;
-
-  canvas.width = width * dpr;
-  canvas.height = height * dpr;
-
-  const ctx = canvas.getContext("2d");
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.clearRect(0, 0, width, height);
-
-  const pad = { left: 54, right: 14, top: 18, bottom: 34 };
-  const chartWidth = width - pad.left - pad.right;
-  const chartHeight = height - pad.top - pad.bottom;
-
-  const maxValue = Math.max(
-    1,
-    ...months.flatMap(item => [item.income, item.expense])
+  const total = entries.reduce(
+    (sum, [, amount]) => sum + amount, 0
   );
 
-  const gridColor =
-    getComputedStyle(document.documentElement)
-      .getPropertyValue("--border").trim() || "#34424d";
+  const [year, month] = selectedMonth.split("-").map(Number);
 
-  const textColor =
-    getComputedStyle(document.documentElement)
-      .getPropertyValue("--muted").trim() || "#9aa8b5";
+  const periodLabel = new Date(year, month - 1, 1)
+    .toLocaleDateString("id-ID", {
+      month: "long",
+      year: "numeric"
+    });
 
-  ctx.font = "10px sans-serif";
-  ctx.textAlign = "right";
-  ctx.textBaseline = "middle";
-  ctx.strokeStyle = gridColor;
-  ctx.fillStyle = textColor;
-  ctx.lineWidth = 1;
+  $("#dashboardCategoryPeriod").textContent = periodLabel;
+  $("#dashboardCategoryTotal").textContent = fmt(total);
 
-  for (let tick = 0; tick <= 4; tick++) {
-    const value = maxValue * (4 - tick) / 4;
-    const y = pad.top + chartHeight * tick / 4;
-
-    ctx.beginPath();
-    ctx.moveTo(pad.left, y);
-    ctx.lineTo(width - pad.right, y);
-    ctx.stroke();
-
-    const label = value >= 1000000
-      ? `Rp${(value / 1000000).toFixed(1)}jt`
-      : value >= 1000
-        ? `Rp${Math.round(value / 1000)}rb`
-        : `Rp${Math.round(value)}`;
-
-    ctx.fillText(label, pad.left - 8, y);
+  if (!entries.length) {
+    $("#dashboardCategoryContent").innerHTML =
+      '<div class="empty" style="width:100%;">Belum ada pengeluaran pada periode ini.</div>';
+    return;
   }
 
-  const xAt = index =>
-    pad.left + chartWidth * index / (months.length - 1);
+  const palette = [
+    "#16a477", "#df626c", "#5b8def", "#b17ad8",
+    "#e5a64b", "#42a5b5", "#8b9b58", "#d17d9b",
+    "#7b8794", "#c28b5b"
+  ];
 
-  const yAt = value =>
-    pad.top + chartHeight * (1 - value / maxValue);
+  let current = 0;
 
-  [
-    { key: "income", color: "#16a477" },
-    { key: "expense", color: "#df626c" }
-  ].forEach(series => {
-    ctx.beginPath();
-    ctx.strokeStyle = series.color;
-    ctx.lineWidth = 2.5;
-    ctx.lineJoin = "round";
+  const stops = entries.map(([category, amount], index) => {
+    const start = current;
+    current += amount / total * 100;
 
-    months.forEach((item, index) => {
-      const x = xAt(index);
-      const y = yAt(item[series.key]);
-
-      if (index === 0) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
-    });
-
-    ctx.stroke();
-
-    months.forEach((item, index) => {
-      ctx.beginPath();
-      ctx.arc(xAt(index), yAt(item[series.key]), 3.5, 0, Math.PI * 2);
-      ctx.fillStyle = series.color;
-      ctx.fill();
-    });
+    return `${palette[index % palette.length]} ${start.toFixed(2)}% ${current.toFixed(2)}%`;
   });
 
-  ctx.fillStyle = textColor;
-  ctx.font = "10px sans-serif";
-  ctx.textAlign = "center";
-  ctx.textBaseline = "top";
+  const legend = entries.map(([category, amount], index) => {
+    const percentage = Math.round(amount / total * 100);
 
-  months.forEach((item, index) => {
-    ctx.fillText(item.label, xAt(index), height - pad.bottom + 10);
-  });
+    return `
+      <div style="display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px;padding:9px 0;border-bottom:1px solid var(--border);">
+        <div style="display:flex;align-items:center;gap:9px;min-width:0;">
+          <span style="width:10px;height:10px;flex:0 0 10px;border-radius:50%;background:${palette[index % palette.length]};"></span>
+          <span style="overflow-wrap:anywhere;">${esc(category)}</span>
+        </div>
+        <div style="text-align:right;white-space:nowrap;">
+          <strong>${fmt(amount)}</strong>
+          <small class="muted" style="display:block;">${percentage}%</small>
+        </div>
+      </div>
+    `;
+  }).join("");
+
+  $("#dashboardCategoryContent").innerHTML = `
+    <div role="img" aria-label="Grafik donat pengeluaran berdasarkan kategori"
+      style="position:relative;width:170px;height:170px;flex:0 0 170px;border-radius:50%;background:conic-gradient(${stops.join(",")});">
+      <div style="position:absolute;inset:27px;border-radius:50%;background:var(--panel);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:8px;">
+        <small class="muted">Total keluar</small>
+        <strong style="font-size:15px;">${fmt(total)}</strong>
+      </div>
+    </div>
+    <div style="flex:1 1 230px;min-width:0;">${legend}</div>
+  `;
 }
-
 
 function drawDashboardChart(income, expense) {
   const canvas = $("#dashboardChart");
