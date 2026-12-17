@@ -34,6 +34,7 @@ const clean = {
     }
   ],
   goals: [],
+  goalTransactions: [],
   recurring: [],
   debts: []
 };
@@ -67,6 +68,7 @@ function normalizeData(source = {}) {
     : structuredClone(clean.wallets);
 
   result.goals = Array.isArray(result.goals) ? result.goals : [];
+  result.goalTransactions = Array.isArray(result.goalTransactions) ? result.goalTransactions : [];
   result.recurring = Array.isArray(result.recurring) ? result.recurring : [];
   result.debts = Array.isArray(result.debts) ? result.debts : [];
 
@@ -271,14 +273,28 @@ function walletBalance(wallet) {
     return total;
   }, 0);
 
-  return openingBalance + transactionBalance;
+  const goalBalance = data.goalTransactions.reduce((total, entry) => {
+    if (entry.walletId !== wallet.id) return total;
+    const amount = Number(entry.amount || 0);
+    if (entry.type === "deposit") return total - amount;
+    if (entry.type === "withdraw") return total + amount;
+    return total;
+  }, 0);
+
+  return openingBalance + transactionBalance + goalBalance;
 }
 
 function totalBalance() {
-  return data.wallets.reduce(
+  const walletTotal = data.wallets.reduce(
     (total, wallet) => total + walletBalance(wallet),
     0
   );
+  const savedGoalsTotal = data.goals.reduce(
+    (total, goal) => total + Math.max(0, Number(goal.saved || 0)),
+    0
+  );
+  // Dana yang dialokasikan ke target tetap bagian dari total kekayaan.
+  return walletTotal + savedGoalsTotal;
 }
 
 function walletSelectField(label, name, selectedId) {
@@ -419,6 +435,11 @@ function renderGoals() {
     const saved = Math.max(0, Number(goal.saved || 0));
     const pct = target > 0 ? Math.min(100, Math.round(saved / target * 100)) : 0;
     const done = target > 0 && saved >= target;
+    const history = data.goalTransactions
+      .filter(entry => entry.goalId === goal.id)
+      .slice()
+      .sort((a, b) => String(b.date).localeCompare(String(a.date)))
+      .slice(0, 4);
     return `
       <article class="goal-card">
         <div class="goal-card-head">
@@ -431,9 +452,13 @@ function renderGoals() {
         <p class="goal-remaining">${done ? "Selamat! Target sudah tercapai." : `Kurang ${fmt(Math.max(0, target - saved))} lagi`}</p>
         <div class="goal-actions">
           <button class="primary" data-goal-action="add" data-goal-id="${esc(goal.id)}">＋ Tambah tabungan</button>
+          <button class="secondary" data-goal-action="withdraw" data-goal-id="${esc(goal.id)}">Tarik</button>
           <button class="secondary" data-goal-action="edit" data-goal-id="${esc(goal.id)}">Edit</button>
           <button class="secondary" data-goal-action="delete" data-goal-id="${esc(goal.id)}">Hapus</button>
         </div>
+        ${history.length ? `<div class="goal-history"><span class="muted">Riwayat alokasi terbaru</span>${history.map(entry => `
+          <div class="goal-history-row"><span>${entry.type === "deposit" ? "Masuk ke target" : "Ditarik dari target"} · ${esc(entry.date || "")}</span><strong>${entry.type === "deposit" ? "−" : "+"}${fmt(entry.amount)}</strong></div>
+        `).join("")}</div>` : ""}
       </article>`;
   }).join("") || '<div class="panel empty goal-empty">Belum ada target tabungan. Buat target pertama, misalnya Dana darurat, Liburan, atau Gadget baru.</div>';
 }
@@ -445,22 +470,20 @@ function openGoalForm(goal = null) {
     `
       ${field("Nama target", "name", "text", goal?.name || "")}
       ${field("Nominal target (Rp)", "target", "number", goal ? String(goal.target) : "", 'min="1" step="1"')}
-      ${field("Tabungan saat ini (Rp)", "saved", "number", goal ? String(goal.saved || 0) : "0", 'min="0" step="1"')}
+      ${editing ? '<p class="muted">Saldo tabungan tidak diedit di sini. Gunakan tombol Tambah tabungan atau Tarik agar saldo dompet ikut diperbarui.</p>' : '<p class="muted">Saldo awal target dimulai dari Rp0. Tambahkan dana dari salah satu dompet setelah target dibuat.</p>'}
     `,
     values => {
       const name = String(values.name || "").trim();
       const target = Number(values.target);
-      const saved = Number(values.saved);
       if (!name) { toast("Nama target wajib diisi."); return false; }
-      if (!Number.isFinite(target) || target <= 0 || !Number.isFinite(saved) || saved < 0) {
-        toast("Nominal target atau tabungan tidak valid."); return false;
+      if (!Number.isFinite(target) || target <= 0) {
+        toast("Nominal target tidak valid."); return false;
       }
       if (editing) {
         goal.name = name;
         goal.target = target;
-        goal.saved = saved;
       } else {
-        data.goals.push({ id: crypto.randomUUID(), name, target, saved, createdAt: today() });
+        data.goals.push({ id: crypto.randomUUID(), name, target, saved: 0, createdAt: today() });
       }
       persist();
       toast(editing ? "Target berhasil diperbarui." : "Target tabungan dibuat.");
@@ -469,21 +492,72 @@ function openGoalForm(goal = null) {
 }
 
 function addGoalSavings(goal) {
+  if (!data.wallets.length) {
+    toast("Tambahkan dompet terlebih dahulu.");
+    return;
+  }
   openModal(
-    "Tambah tabungan",
+    "Tambah tabungan dari dompet",
     `
       <p class="muted">Target: <strong>${esc(goal.name)}</strong></p>
       <p class="muted">Terkumpul saat ini: <strong>${fmt(goal.saved || 0)}</strong></p>
-      ${field("Nominal yang ditambahkan (Rp)", "amount", "number", "", 'min="1" step="1"')}
+      ${field("Nominal yang dialokasikan (Rp)", "amount", "number", "", 'min="1" step="1"')}
+      ${walletSelectField("Ambil dana dari dompet", "walletId", data.wallets[0]?.id)}
+      <p class="muted">Dana akan mengurangi saldo tersedia di dompet, tetapi tetap dihitung dalam total kekayaan.</p>
     `,
     values => {
       const amount = Number(values.amount);
+      const wallet = data.wallets.find(item => item.id === values.walletId);
       if (!Number.isFinite(amount) || amount <= 0) {
         toast("Nominal tabungan harus lebih dari nol."); return false;
       }
+      if (!wallet) { toast("Pilih dompet sumber dana."); return false; }
+      const available = walletBalance(wallet);
+      if (amount > available) {
+        toast(`Saldo ${wallet.name} tidak cukup. Tersedia ${fmt(available)}.`); return false;
+      }
       goal.saved = Number(goal.saved || 0) + amount;
+      data.goalTransactions.push({
+        id: crypto.randomUUID(), goalId: goal.id, walletId: wallet.id,
+        type: "deposit", amount, date: today()
+      });
       persist();
-      toast("Tabungan berhasil ditambahkan.");
+      toast("Tabungan dialokasikan dari dompet.");
+    }
+  );
+}
+
+function withdrawGoalSavings(goal) {
+  if (!data.wallets.length) {
+    toast("Tidak ada dompet tujuan.");
+    return;
+  }
+  openModal(
+    "Tarik tabungan ke dompet",
+    `
+      <p class="muted">Target: <strong>${esc(goal.name)}</strong></p>
+      <p class="muted">Terkumpul saat ini: <strong>${fmt(goal.saved || 0)}</strong></p>
+      ${field("Nominal yang ditarik (Rp)", "amount", "number", "", 'min="1" step="1"')}
+      ${walletSelectField("Masukkan dana ke dompet", "walletId", data.wallets[0]?.id)}
+    `,
+    values => {
+      const amount = Number(values.amount);
+      const wallet = data.wallets.find(item => item.id === values.walletId);
+      const saved = Number(goal.saved || 0);
+      if (!Number.isFinite(amount) || amount <= 0) {
+        toast("Nominal penarikan harus lebih dari nol."); return false;
+      }
+      if (amount > saved) {
+        toast(`Saldo target tidak cukup. Tersedia ${fmt(saved)}.`); return false;
+      }
+      if (!wallet) { toast("Pilih dompet tujuan."); return false; }
+      goal.saved = saved - amount;
+      data.goalTransactions.push({
+        id: crypto.randomUUID(), goalId: goal.id, walletId: wallet.id,
+        type: "withdraw", amount, date: today()
+      });
+      persist();
+      toast("Tabungan dikembalikan ke dompet.");
     }
   );
 }
@@ -497,8 +571,13 @@ $("#goalList")?.addEventListener("click", event => {
   if (!goal) return;
   const action = button.dataset.goalAction;
   if (action === "add") addGoalSavings(goal);
+  if (action === "withdraw") withdrawGoalSavings(goal);
   if (action === "edit") openGoalForm(goal);
   if (action === "delete") {
+    if (Number(goal.saved || 0) > 0) {
+      toast("Tarik seluruh tabungan ke dompet sebelum menghapus target.");
+      return;
+    }
     if (!confirm(`Hapus target "${goal.name}"?`)) return;
     data.goals = data.goals.filter(item => item.id !== goal.id);
     persist();

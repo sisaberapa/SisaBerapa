@@ -311,3 +311,8 @@ body {
   .goal-grid{grid-template-columns:1fr}
   .goal-card{padding:16px}
 }
+
+/* Saving goal allocation history */
+.goal-history{border-top:1px solid var(--border,rgba(255,255,255,.08));margin-top:14px;padding-top:12px;display:grid;gap:8px}
+.goal-history-row{display:flex;justify-content:space-between;align-items:center;gap:12px;font-size:.78rem;color:var(--muted,#9aabba)}
+.goal-history-row strong{color:var(--text,#f4f7fa);white-space:nowrap}
