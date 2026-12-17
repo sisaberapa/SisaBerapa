@@ -1,9 +1,9 @@
-// Isi dari Firebase Console > Project settings > Your apps > Web app.
+
 export const firebaseConfig = {
-  apiKey: "GANTI_DENGAN_API_KEY",
-  authDomain: "GANTI_DENGAN_PROJECT_ID.firebaseapp.com",
-  projectId: "GANTI_DENGAN_PROJECT_ID",
-  storageBucket: "GANTI_DENGAN_PROJECT_ID.firebasestorage.app",
-  messagingSenderId: "GANTI_DENGAN_SENDER_ID",
-  appId: "GANTI_DENGAN_APP_ID"
+  apiKey: "AIzaSyDSdogp-sa6Va9XGikBnYHIwIotPdHIJfU",
+  authDomain: "sisaberapa-95e7e.firebaseapp.com",
+  projectId: "sisaberapa-95e7e",
+  storageBucket: "sisaberapa-95e7e.firebasestorage.app",
+  messagingSenderId: "468100670910",
+  appId: "1:468100670910:web:97ddc8c68dd0c5761805ef"
 };
