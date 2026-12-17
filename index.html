@@ -32,18 +32,21 @@
   </div>
   <div class="wallet-overview-mark">◫</div>
 </div>
-<section class="wallet-group">
-  <div class="wallet-group-head"><div><p class="eyebrow">01 · TUNAI</p><h2>Cash</h2></div><strong id="cashTotal">Rp0</strong></div>
-  <div id="cashWalletList" class="wallet-grid"></div>
-</section>
-<section class="wallet-group">
-  <div class="wallet-group-head"><div><p class="eyebrow">02 · REKENING</p><h2>Bank</h2></div><strong id="bankTotal">Rp0</strong></div>
-  <div id="bankWalletList" class="wallet-grid"></div>
-</section>
-<section class="wallet-group">
-  <div class="wallet-group-head"><div><p class="eyebrow">03 · DIGITAL</p><h2>E-Wallet</h2></div><strong id="ewalletTotal">Rp0</strong></div>
-  <div id="ewalletWalletList" class="wallet-grid"></div>
-</section>
+<div id="walletGroups">
+  <section class="wallet-group">
+    <div class="wallet-group-head"><div><p class="eyebrow">01 · TUNAI</p><h2>Cash</h2></div><strong id="cashTotal">Rp0</strong></div>
+    <div id="cashWalletList" class="wallet-grid"></div>
+  </section>
+  <section class="wallet-group">
+    <div class="wallet-group-head"><div><p class="eyebrow">02 · REKENING</p><h2>Bank</h2></div><strong id="bankTotal">Rp0</strong></div>
+    <div id="bankWalletList" class="wallet-grid"></div>
+  </section>
+  <section class="wallet-group">
+    <div class="wallet-group-head"><div><p class="eyebrow">03 · DIGITAL</p><h2>E-Wallet</h2></div><strong id="ewalletTotal">Rp0</strong></div>
+    <div id="ewalletWalletList" class="wallet-grid"></div>
+  </section>
+</div>
+<section id="walletDetail" class="wallet-detail hidden"></section>
 </section>
 <section id="transactions" class="page"><div class="page-head"><div><p class="eyebrow">CATATAN</p><h1>Transaksi</h1></div><button class="primary" id="addTransaction">＋ Tambah</button></div><div class="filters"><select id="txFilter"><option value="all">Semua transaksi</option><option value="income">Pemasukan</option><option value="expense">Pengeluaran</option></select><input id="txSearch" placeholder="Cari transaksi…"></div><div id="transactionList" class="panel list"></div></section>
 <section id="budget" class="page"><div class="page-head"><div><p class="eyebrow">RENCANA</p><h1>Anggaran bulanan</h1></div><button class="primary" id="addBudget">＋ Budget</button></div><div id="budgetList" class="stack"></div></section>

@@ -92,6 +92,8 @@ let unsubscribe = null;
 let mode = "local";
 let modalAction = null;
 let activePage = "dashboard";
+let selectedWalletId = null;
+let walletDetailMonth = monthNow();
 
 function saveLocal() {
   localStorage.setItem("sisaberapa", JSON.stringify(data));
@@ -427,6 +429,12 @@ function renderWallets() {
         <button
           type="button"
           class="secondary"
+          data-wallet-action="detail"
+          data-wallet-id="${esc(wallet.id)}"
+        >Lihat detail</button>
+        <button
+          type="button"
+          class="secondary"
           data-wallet-action="edit"
           data-wallet-id="${esc(wallet.id)}"
         >✎ Edit</button>
@@ -463,6 +471,130 @@ function renderWallets() {
     empty("Belum ada E-Wallet. Tambahkan dompet digitalmu.");
 
   bindWalletActions();
+  renderWalletDetail();
+}
+
+function openWalletDetail(walletId) {
+  selectedWalletId = walletId;
+  walletDetailMonth = monthNow();
+  $("#walletGroups").classList.add("hidden");
+  $("#walletDetail").classList.remove("hidden");
+  renderWalletDetail();
+  $("#walletDetail").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+function closeWalletDetail() {
+  selectedWalletId = null;
+  $("#walletDetail").classList.add("hidden");
+  $("#walletGroups").classList.remove("hidden");
+}
+
+function renderWalletDetail() {
+  const host = $("#walletDetail");
+  if (!host || !selectedWalletId) return;
+
+  const wallet = data.wallets.find(w => w.id === selectedWalletId);
+  if (!wallet) {
+    closeWalletDetail();
+    return;
+  }
+
+  const month = $("#walletDetailMonth")?.value || walletDetailMonth || monthNow();
+  walletDetailMonth = month;
+
+  const relevant = data.transactions
+    .filter(t => t.walletId === wallet.id || (t.type === "transfer" && t.toWalletId === wallet.id))
+    .filter(t => t.date && t.date <= `${month}-31`)
+    .slice()
+    .sort((a, b) => a.date.localeCompare(b.date));
+
+  let running = Number(wallet.balance || 0);
+  const ledger = relevant.map(t => {
+    let signed = 0;
+    let label = t.category || (t.type === "transfer" ? "Transfer" : "Transaksi");
+    let direction = "";
+
+    if (t.type === "income" && t.walletId === wallet.id) {
+      signed = Number(t.amount || 0);
+      direction = "Masuk";
+    } else if (t.type === "expense" && t.walletId === wallet.id) {
+      signed = -Number(t.amount || 0);
+      direction = "Keluar";
+    } else if (t.type === "transfer" && t.walletId === wallet.id) {
+      signed = -Number(t.amount || 0);
+      direction = `Transfer ke ${walletName(t.toWalletId)}`;
+      label = "Transfer keluar";
+    } else if (t.type === "transfer" && t.toWalletId === wallet.id) {
+      signed = Number(t.amount || 0);
+      direction = `Transfer dari ${walletName(t.walletId)}`;
+      label = "Transfer masuk";
+    }
+
+    running += signed;
+    return { transaction: t, signed, balance: running, direction, label };
+  });
+
+  const monthRows = ledger.filter(row => row.transaction.date.startsWith(month));
+  const totals = monthRows.reduce((acc, row) => {
+    const t = row.transaction;
+    if (t.type === "income" && t.walletId === wallet.id) acc.income += Number(t.amount || 0);
+    if (t.type === "expense" && t.walletId === wallet.id) acc.expense += Number(t.amount || 0);
+    if (t.type === "transfer" && t.toWalletId === wallet.id) acc.transferIn += Number(t.amount || 0);
+    if (t.type === "transfer" && t.walletId === wallet.id) acc.transferOut += Number(t.amount || 0);
+    return acc;
+  }, { income: 0, expense: 0, transferIn: 0, transferOut: 0 });
+
+  const currentBalance = walletBalance(wallet);
+  const rowsHtml = monthRows.slice().reverse().map(row => {
+    const t = row.transaction;
+    const positive = row.signed > 0;
+    const sign = row.signed > 0 ? "+" : row.signed < 0 ? "−" : "";
+    const typeClass = row.signed > 0 ? "positive" : row.signed < 0 ? "negative" : "";
+    return `
+      <div class="wallet-ledger-row">
+        <div class="wallet-ledger-icon">${t.type === "transfer" ? "↔" : positive ? "↙" : "↗"}</div>
+        <div class="wallet-ledger-meta">
+          <strong>${esc(t.title || "Transaksi")}</strong>
+          <small>${esc(row.label)} · ${esc(t.date)}${t.type === "transfer" ? ` · ${esc(row.direction)}` : ""}</small>
+        </div>
+        <div class="wallet-ledger-values">
+          <strong class="${typeClass}">${sign}${fmt(Math.abs(row.signed))}</strong>
+          <small>Saldo: ${fmt(row.balance)}</small>
+        </div>
+      </div>
+    `;
+  }).join("");
+
+  host.innerHTML = `
+    <div class="wallet-detail-head">
+      <div>
+        <button type="button" class="text-btn" id="backToWallets">← Kembali ke semua dompet</button>
+        <p class="eyebrow">${esc(walletTypeName(wallet.type))}</p>
+        <h2>${esc(wallet.name)}</h2>
+        <p class="muted">Saldo tersedia saat ini</p>
+        <strong class="wallet-detail-current">${fmt(currentBalance)}</strong>
+      </div>
+      <label class="wallet-month-filter">Periode
+        <input type="month" id="walletDetailMonth" value="${esc(month)}">
+      </label>
+    </div>
+    <div class="wallet-detail-stats">
+      <article><small>Pemasukan</small><strong class="positive">${fmt(totals.income)}</strong></article>
+      <article><small>Pengeluaran</small><strong class="negative">${fmt(totals.expense)}</strong></article>
+      <article><small>Transfer masuk</small><strong>${fmt(totals.transferIn)}</strong></article>
+      <article><small>Transfer keluar</small><strong>${fmt(totals.transferOut)}</strong></article>
+    </div>
+    <section class="panel wallet-ledger">
+      <div class="section-title"><h2>Riwayat transaksi</h2><span class="muted">${monthRows.length} transaksi</span></div>
+      ${rowsHtml || '<div class="empty">Belum ada transaksi pada periode ini.</div>'}
+    </section>
+  `;
+
+  $("#backToWallets").onclick = closeWalletDetail;
+  $("#walletDetailMonth").onchange = e => {
+    walletDetailMonth = e.target.value || monthNow();
+    renderWalletDetail();
+  };
 }
 
 
@@ -485,6 +617,10 @@ function bindWalletActions() {
 
       const walletId = button.dataset.walletId;
       const action = button.dataset.walletAction;
+
+      if (action === "detail") {
+        openWalletDetail(walletId);
+      }
 
       if (action === "edit") {
         editWallet(walletId);
