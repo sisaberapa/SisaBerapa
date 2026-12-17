@@ -1,4 +1,3 @@
-
 import { firebaseConfig } from "./firebase-config.js";
 
 let initializeApp, getAuth, onAuthStateChanged;
@@ -106,18 +105,22 @@ let dashboardMonth = monthNow();
 let transactionMonth = monthNow();
 let budgetMonth = monthNow();
 
+// Aplikasi wajib login: sembunyikan seluruh fitur sampai Firebase mengonfirmasi akun.
+$("#mainContent").classList.add("hidden");
+$("#authGate").classList.remove("hidden");
+$("#authMsg").textContent = "Memeriksa sesi akun...";
+
 function saveLocal() {
   localStorage.setItem("sisaberapa", JSON.stringify(data));
 }
 
 function persist() {
+  // Jangan izinkan perubahan data ketika pengguna belum login.
+  if (!user || mode !== "cloud") return;
+
   data = normalizeData(data);
   saveLocal();
-
-  if (mode === "cloud") {
-    syncCloud();
-  }
-
+  syncCloud();
   render();
 }
 
@@ -178,14 +181,14 @@ if (validFirebase()) {
 
       if (u) {
         mode = "cloud";
-
         $("#authGate").classList.add("hidden");
+        $("#mainContent").classList.remove("hidden");
         $("#accountInfo").textContent =
           `Masuk sebagai ${u.email}. Data disinkronkan melalui Firebase.`;
-
         $("#logoutBtn").classList.remove("hidden");
         $("#showAuthBtn").classList.add("hidden");
-        $("#syncStatus").textContent = "● Tersinkron";
+        $("#syncStatus").textContent = "● Menghubungkan...";
+        $("#authMsg").textContent = "";
 
         if (unsubscribe) unsubscribe();
 
@@ -195,31 +198,47 @@ if (validFirebase()) {
             if (snap.exists()) {
               data = normalizeData(snap.data());
               saveLocal();
+              $("#syncStatus").textContent = "● Tersinkron";
               render();
             } else {
+              // Dokumen akun baru belum ada: mulai dari data kosong,
+              // bukan mengunggah cache lokal dari sesi/perangkat lain.
+              data = normalizeData();
               syncCloud();
             }
+          },
+          error => {
+            console.error("Gagal membaca data Firebase:", error);
+            $("#syncStatus").textContent = "● Gagal sinkron";
+            toast("Tidak dapat memuat data Firebase. Periksa koneksi dan izin.");
           }
         );
       } else {
         if (unsubscribe) unsubscribe();
+        unsubscribe = null;
+        mode = "locked";
 
-        mode = "local";
-
-        $("#accountInfo").textContent =
-          "Mode lokal — data tersimpan di perangkat ini.";
-
+        // Data lokal/backup tidak dihapus; hanya antarmuka aplikasi yang dikunci.
+        $("#mainContent").classList.add("hidden");
+        $("#authGate").classList.remove("hidden");
+        $("#accountInfo").textContent = "Masuk untuk mengakses data keuangan dan sinkronisasi.";
         $("#logoutBtn").classList.add("hidden");
-        $("#showAuthBtn").classList.remove("hidden");
-
-        render();
+        $("#showAuthBtn").classList.add("hidden");
+        $("#authMsg").textContent = "Silakan masuk untuk menggunakan SisaBerapa.";
       }
     });
   } catch (e) {
-    console.warn(e);
+    console.error(e);
+    mode = "locked";
+    $("#mainContent").classList.add("hidden");
+    $("#authGate").classList.remove("hidden");
+    $("#authMsg").textContent = "Firebase gagal dimuat. Periksa konfigurasi dan koneksi internet, lalu muat ulang halaman.";
   }
 } else {
-  $("#syncStatus").textContent = "● Lokal";
+  mode = "locked";
+  $("#mainContent").classList.add("hidden");
+  $("#authGate").classList.remove("hidden");
+  $("#authMsg").textContent = "Firebase belum dikonfigurasi. Login wajib diaktifkan sebelum aplikasi dapat digunakan.";
 }
 
 async function syncCloud() {
@@ -350,6 +369,7 @@ function sum(arr, type) {
 }
 
 function nav(page) {
+  if (!user || mode !== "cloud") return;
   activePage = page;
 
   $$(".page").forEach(el => {
@@ -479,6 +499,7 @@ function ensurePagePeriodControls() {
 // ==========================================
 
 function render() {
+  if (!user || mode !== "cloud") return;
   ensureDashboardPeriodControl();
 ensurePagePeriodControls();
   
@@ -2588,20 +2609,13 @@ if (savedTheme) {
 // AUTHENTICATION
 // ==========================================
 
-$("#localBtn").onclick = () => {
-  $("#authGate").classList.add("hidden");
-
-  mode = "local";
-
-  render();
-};
-
 $("#showAuthBtn").onclick = () => {
-  $("#authGate").classList.remove("hidden");
+  if (!user) $("#authGate").classList.remove("hidden");
 };
 
 $("#accountBtn").onclick = () => {
-  $("#authGate").classList.toggle("hidden");
+  // Saat logout, gerbang login selalu ditampilkan dan tidak dapat ditutup.
+  if (!user) $("#authGate").classList.remove("hidden");
 };
 
 $("#signupBtn").onclick = async () => {
@@ -2644,15 +2658,18 @@ $("#loginBtn").onclick = async () => {
   }
 };
 
-$("#logoutBtn").onclick = () => signOut(auth);
+$("#logoutBtn").onclick = async () => {
+  if (!auth) return;
+  try {
+    await signOut(auth);
+  } catch (e) {
+    toast("Gagal keluar: " + e.message);
+  }
+};
 
 // ==========================================
 // INITIALIZATION
 // ==========================================
-
-$("#mainContent").classList.remove("hidden");
-
-render();
 
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => {
