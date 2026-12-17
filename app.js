@@ -1,4 +1,3 @@
-```javascript
 import { firebaseConfig } from "./firebase-config.js";
 
 let initializeApp, getAuth, onAuthStateChanged;
