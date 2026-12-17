@@ -396,8 +396,8 @@ function render() {
     '<div class="empty">Belum ada transaksi bulan ini.</div>';
 
   $("#transactionList").innerHTML =
-    filterTx().map(txHtml).join("") ||
-    '<div class="empty">Belum ada transaksi.</div>';
+  filterTx().map(t => txHtml(t, true)).join("") ||
+  '<div class="empty">Belum ada transaksi.</div>';
 
   renderBudgets();
   renderWallets();
@@ -1049,7 +1049,7 @@ function deleteWallet(walletId) {
 // TRANSACTION DISPLAY
 // ==========================================
 
-function txHtml(t) {
+function txHtml(t, showActions = false) {
   let icon = "↗";
   let amountClass = "negative";
   let amountPrefix = "−";
@@ -1065,29 +1065,23 @@ function txHtml(t) {
     icon = "↔";
     amountClass = "";
     amountPrefix = "";
-
-    walletText =
-      walletName(t.walletId) +
-      " → " +
-      walletName(t.toWalletId);
+    walletText = walletName(t.walletId) + " → " + walletName(t.toWalletId);
   }
 
   return `
     <div class="tx-row">
       <div class="tx-icon">${icon}</div>
-
       <div class="tx-meta">
-        <strong>${esc(t.title)}</strong>
-        <small>
-          ${esc(t.category || "Transfer")} ·
-          ${esc(t.date)} ·
-          ${esc(walletText)}
-        </small>
+        <strong>${esc(t.title || "Transaksi")}</strong>
+        <small>${esc(t.category || "Transfer")} · ${esc(t.date || "")} · ${esc(walletText)}</small>
       </div>
-
-      <div class="tx-amount ${amountClass}">
-        ${amountPrefix}${fmt(t.amount)}
-      </div>
+      <div class="tx-amount ${amountClass}">${amountPrefix}${fmt(t.amount)}</div>
+      ${showActions ? `
+        <div class="tx-actions">
+          <button type="button" class="secondary" data-tx-action="edit" data-tx-id="${esc(t.id)}">Edit</button>
+          <button type="button" class="secondary" data-tx-action="delete" data-tx-id="${esc(t.id)}">Hapus</button>
+        </div>
+      ` : ""}
     </div>
   `;
 }
@@ -1122,144 +1116,188 @@ function filterTx() {
 
 $("#txSearch").oninput = () => {
   $("#transactionList").innerHTML =
-    filterTx().map(txHtml).join("") ||
+    filterTx().map(t => txHtml(t, true)).join("") ||
     '<div class="empty">Tidak ditemukan.</div>';
 };
 
 $("#txFilter").onchange = () => {
   $("#transactionList").innerHTML =
-    filterTx().map(txHtml).join("");
+    filterTx().map(t => txHtml(t, true)).join("") ||
+    '<div class="empty">Belum ada transaksi.</div>';
 };
 
 // ==========================================
 // TRANSACTION FORM
 // ==========================================
 
-function transactionForm() {
+const transactionCategories = [
+  "Makan", "Transportasi", "Kos", "Cicilan", "Belanja", "Pulsa",
+  "Subscription", "Hiburan", "Gaji", "Freelance", "Kesehatan", "Lainnya"
+];
+
+function transactionForm(transaction = null) {
   if (!data.wallets.length) {
     toast("Tambahkan dompet terlebih dahulu.");
     return;
   }
 
+  const editing = Boolean(transaction);
+  const current = transaction || {
+    type: "expense",
+    title: "",
+    amount: "",
+    category: "Makan",
+    walletId: data.wallets[0]?.id,
+    toWalletId: data.wallets[1]?.id || data.wallets[0]?.id,
+    date: today()
+  };
+
   openModal(
-    "Tambah transaksi",
-
+    editing ? "Edit transaksi" : "Tambah transaksi",
     `
-      ${selectField(
-        "Jenis transaksi",
-        "type",
-        ["expense", "income", "transfer"],
-        "expense"
-      )}
-
-      ${field("Nama transaksi", "title")}
-
-      ${field(
-        "Nominal (Rp)",
-        "amount",
-        "number",
-        "",
-        'min="1" step="1"'
-      )}
-
-      ${selectField(
-        "Kategori",
-        "category",
-        [
-          "Makan",
-          "Transportasi",
-          "Kos",
-          "Cicilan",
-          "Belanja",
-          "Pulsa",
-          "Subscription",
-          "Hiburan",
-          "Gaji",
-          "Freelance",
-          "Kesehatan",
-          "Lainnya"
-        ],
-        "Makan"
-      )}
-
-      ${walletSelectField(
-        "Dompet sumber",
-        "walletId",
-        data.wallets[0]?.id
-      )}
-
-      ${walletSelectField(
-        "Dompet tujuan (khusus transfer)",
-        "toWalletId",
-        data.wallets[1]?.id || data.wallets[0]?.id
-      )}
-
-      ${field("Tanggal", "date", "date", today())}
-
-      <p class="muted">
-        Untuk transfer, saldo dompet sumber akan berkurang
-        dan saldo dompet tujuan akan bertambah.
-      </p>
+      ${selectField("Jenis transaksi", "type", ["expense", "income", "transfer"], current.type)}
+      ${field("Nama transaksi", "title", "text", current.title || "")}
+      ${field("Nominal (Rp)", "amount", "number", String(current.amount ?? ""), 'min="1" step="1"')}
+      ${selectField("Kategori", "category", transactionCategories, current.category || "Makan")}
+      ${walletSelectField("Dompet sumber", "walletId", current.walletId || data.wallets[0]?.id)}
+      ${walletSelectField("Dompet tujuan (khusus transfer)", "toWalletId", current.toWalletId || data.wallets[1]?.id || data.wallets[0]?.id)}
+      ${field("Tanggal", "date", "date", current.date || today())}
+      <p class="muted">Transfer hanya memindahkan saldo antar-dompet dan tidak dihitung sebagai pemasukan atau pengeluaran.</p>
     `,
-
-    v => {
-      const amount = Number(v.amount);
-
-      if (!Number.isFinite(amount) || amount <= 0) {
-        toast("Nominal transaksi tidak valid.");
-        return;
-      }
-
-      if (!data.wallets.some(w => w.id === v.walletId)) {
-        toast("Dompet sumber tidak ditemukan.");
-        return;
-      }
-
-      if (v.type === "transfer") {
-        if (data.wallets.length < 2) {
-          toast("Tambahkan minimal dua dompet untuk transfer.");
-          return;
-        }
-
-        if (v.walletId === v.toWalletId) {
-          toast("Dompet sumber dan tujuan harus berbeda.");
-          return;
-        }
-
-        if (!data.wallets.some(w => w.id === v.toWalletId)) {
-          toast("Dompet tujuan tidak ditemukan.");
-          return;
-        }
-      }
-
-      const transaction = {
-        id: crypto.randomUUID(),
-        type: v.type,
-        title: v.title,
-        category: v.type === "transfer"
-          ? "Transfer"
-          : v.category,
-        amount,
-        date: v.date,
-        walletId: v.walletId
-      };
-
-      if (v.type === "transfer") {
-        transaction.toWalletId = v.toWalletId;
-      }
-
-      data.transactions.push(transaction);
-
-      persist();
-      toast("Transaksi berhasil disimpan.");
-    }
+    values => saveTransaction(values, transaction)
   );
 }
 
-$("#quickAdd").onclick = transactionForm;
-$("#addTransaction").onclick = transactionForm;
-$("#addWalletBtn").onclick = () => openFeature("wallet");
+function saveTransaction(values, existing = null) {
+  const amount = Number(values.amount);
+  const title = String(values.title || "").trim();
 
+  if (!title) {
+    toast("Nama transaksi wajib diisi.");
+    return false;
+  }
+
+  if (!Number.isFinite(amount) || amount <= 0) {
+    toast("Nominal transaksi tidak valid.");
+    return false;
+  }
+
+  if (!["expense", "income", "transfer"].includes(values.type)) {
+    toast("Jenis transaksi tidak valid.");
+    return false;
+  }
+
+  if (!values.date || !/^\d{4}-\d{2}-\d{2}$/.test(values.date)) {
+    toast("Tanggal transaksi tidak valid.");
+    return false;
+  }
+
+  if (!data.wallets.some(wallet => wallet.id === values.walletId)) {
+    toast("Dompet sumber tidak ditemukan.");
+    return false;
+  }
+
+  if (values.type === "transfer") {
+    if (data.wallets.length < 2) {
+      toast("Tambahkan minimal dua dompet untuk transfer.");
+      return false;
+    }
+
+    if (values.walletId === values.toWalletId) {
+      toast("Dompet sumber dan tujuan harus berbeda.");
+      return false;
+    }
+
+    if (!data.wallets.some(wallet => wallet.id === values.toWalletId)) {
+      toast("Dompet tujuan tidak ditemukan.");
+      return false;
+    }
+  }
+
+  const updated = {
+    ...(existing || {}),
+    id: existing?.id || crypto.randomUUID(),
+    type: values.type,
+    title,
+    category: values.type === "transfer" ? "Transfer" : values.category,
+    amount,
+    date: values.date,
+    walletId: values.walletId
+  };
+
+  if (values.type === "transfer") {
+    updated.toWalletId = values.toWalletId;
+  } else {
+    delete updated.toWalletId;
+  }
+
+  if (existing) {
+    const index = data.transactions.findIndex(item => item.id === existing.id);
+
+    if (index < 0) {
+      toast("Transaksi tidak ditemukan. Muat ulang daftar transaksi.");
+      return false;
+    }
+
+    data.transactions[index] = updated;
+  } else {
+    data.transactions.push(updated);
+  }
+
+  persist();
+
+  toast(existing
+    ? "Transaksi berhasil diperbarui."
+    : "Transaksi berhasil disimpan."
+  );
+
+  return true;
+}
+
+function deleteTransaction(transactionId) {
+  const transaction = data.transactions.find(item => item.id === transactionId);
+
+  if (!transaction) {
+    toast("Transaksi tidak ditemukan.");
+    return;
+  }
+
+  const description = `${transaction.title || "Transaksi"} · ${fmt(transaction.amount)}`;
+
+  if (!confirm(`Hapus transaksi ini?\n\n${description}\n\nSaldo dompet dan laporan akan dihitung ulang.`)) {
+    return;
+  }
+
+  data.transactions = data.transactions.filter(item => item.id !== transactionId);
+
+  persist();
+  toast("Transaksi berhasil dihapus.");
+}
+
+$("#transactionList").addEventListener("click", event => {
+  const button = event.target.closest("[data-tx-action]");
+
+  if (!button) return;
+
+  const transaction = data.transactions.find(item => item.id === button.dataset.txId);
+
+  if (!transaction) {
+    toast("Transaksi tidak ditemukan.");
+    return;
+  }
+
+  if (button.dataset.txAction === "edit") {
+    transactionForm(transaction);
+  }
+
+  if (button.dataset.txAction === "delete") {
+    deleteTransaction(transaction.id);
+  }
+});
+
+$("#quickAdd").onclick = () => transactionForm();
+$("#addTransaction").onclick = () => transactionForm();
+$("#addWalletBtn").onclick = () => openFeature("wallet");
 // ==========================================
 // BUDGET SYSTEM
 // ==========================================
