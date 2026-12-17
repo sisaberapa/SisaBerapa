@@ -95,7 +95,7 @@ let mode = "local";
 let modalAction = null;
 let activePage = "dashboard";
 let selectedWalletId = null;
-let walletDetailMonth = monthNow();
+let dashboardMonth = monthNow();
 
 function saveLocal() {
   localStorage.setItem("sisaberapa", JSON.stringify(data));
@@ -362,13 +362,58 @@ $$(".tabs button").forEach(button => {
 $$("[data-goto]").forEach(button => {
   button.onclick = () => nav(button.dataset.goto);
 });
+// ==========================================
+// DASHBOARD PERIOD FILTER
+// ==========================================
 
+function ensureDashboardPeriodControl() {
+  const dashboard = $("#dashboard");
+  const pageHead = dashboard?.querySelector(".page-head");
+
+  if (!dashboard || !pageHead) return;
+
+  let control = $("#dashboardMonth");
+
+  if (!control) {
+    pageHead.insertAdjacentHTML("afterend", `
+      <div class="dashboard-period-filter"
+        style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:0 0 14px;padding:12px 14px;border:1px solid var(--border);border-radius:14px;background:var(--panel);">
+
+        <label for="dashboardMonth"
+          style="font-size:13px;color:var(--muted);">
+          Periode ringkasan
+        </label>
+
+        <input
+          id="dashboardMonth"
+          type="month"
+          aria-label="Pilih periode dashboard"
+          style="max-width:190px;"
+        >
+      </div>
+    `);
+
+    control = $("#dashboardMonth");
+    control.value = dashboardMonth;
+
+    control.addEventListener("change", () => {
+      dashboardMonth = control.value || monthNow();
+      render();
+    });
+
+  } else if (control.value !== dashboardMonth) {
+    control.value = dashboardMonth;
+  }
+}
 // ==========================================
 // RENDER DASHBOARD
 // ==========================================
 
 function render() {
-  const tx = monthTx();
+  ensureDashboardPeriodControl();
+
+  const selectedMonth = dashboardMonth || monthNow();
+  const tx = monthTx(selectedMonth);
 
   $("#totalBalance").textContent = fmt(totalBalance());
 
@@ -381,8 +426,10 @@ function render() {
       year: "numeric"
     });
 
+  const [year, month] = selectedMonth.split("-").map(Number);
+
   $("#monthSummary").textContent =
-    new Date().toLocaleDateString("id-ID", {
+    new Date(year, month - 1, 1).toLocaleDateString("id-ID", {
       month: "long",
       year: "numeric"
     });
@@ -393,16 +440,16 @@ function render() {
     .slice(0, 5)
     .map(txHtml)
     .join("") ||
-    '<div class="empty">Belum ada transaksi bulan ini.</div>';
+    '<div class="empty">Belum ada transaksi pada periode ini.</div>';
 
   $("#transactionList").innerHTML =
-  filterTx().map(t => txHtml(t, true)).join("") ||
-  '<div class="empty">Belum ada transaksi.</div>';
+    filterTx().map(t => txHtml(t, true)).join("") ||
+    '<div class="empty">Belum ada transaksi.</div>';
 
   renderBudgets();
   renderWallets();
   renderGoals();
-  renderDashboardWidgets(tx);
+  renderDashboardWidgets(tx, selectedMonth);
 
   $("#reportMonth").value =
     $("#reportMonth").value || monthNow();
@@ -418,7 +465,10 @@ function render() {
 // DASHBOARD WIDGETS
 // ==========================================
 
-function renderDashboardWidgets(monthTransactions = monthTx()) {
+function renderDashboardWidgets(
+  monthTransactions = monthTx(),
+  selectedMonth = monthNow()
+) {
   const groups = {
     cash: data.wallets.filter(wallet => wallet.type === "cash"),
     bank: data.wallets.filter(wallet => wallet.type === "bank"),
@@ -456,7 +506,9 @@ function renderDashboardWidgets(monthTransactions = monthTx()) {
   }).join("") || '<div class="empty">Belum ada target tabungan. Buat target pertamamu.</div>' ;
 
   const budgetHost = $("#budgetOverview");
-  const currentBudgets = data.budgets.filter(budget => (budget.month || monthNow()) === monthNow()).slice(0, 3);
+  const currentBudgets = data.budgets
+  .filter(budget => (budget.month || monthNow()) === selectedMonth)
+  .slice(0, 3);
   budgetHost.innerHTML = currentBudgets.map(budget => {
     const spent = monthTransactions.filter(transaction => transaction.type === "expense" && transaction.category === budget.category)
       .reduce((total, transaction) => total + Number(transaction.amount || 0), 0);
