@@ -393,6 +393,7 @@ function render() {
 // WALLET PAGE
 // ==========================================
 
+
 function renderWallets() {
   const groups = {
     cash: data.wallets.filter(w => w.type === "cash"),
@@ -413,22 +414,210 @@ function renderWallets() {
     <article class="wallet-card wallet-${esc(wallet.type)}">
       <div class="wallet-card-top">
         <span class="wallet-card-type">${esc(walletTypeName(wallet.type))}</span>
-        <span class="wallet-card-icon">${wallet.type === "cash" ? "◫" : wallet.type === "bank" ? "▤" : "◉"}</span>
+        <span class="wallet-card-icon">
+          ${wallet.type === "cash" ? "◫" : wallet.type === "bank" ? "▤" : "◉"}
+        </span>
       </div>
+
       <strong class="wallet-card-name">${esc(wallet.name)}</strong>
       <span class="wallet-card-balance">${fmt(walletBalance(wallet))}</span>
       <span class="wallet-card-caption">Saldo tersedia</span>
+
+      <div class="wallet-actions">
+        <button
+          type="button"
+          class="secondary"
+          data-wallet-action="edit"
+          data-wallet-id="${esc(wallet.id)}"
+        >✎ Edit</button>
+
+        ${
+          wallet.type !== "cash"
+            ? `
+              <button
+                type="button"
+                class="secondary"
+                data-wallet-action="delete"
+                data-wallet-id="${esc(wallet.id)}"
+              >Hapus</button>
+            `
+            : ""
+        }
+      </div>
     </article>
   `;
 
-  const empty = message => `<div class="wallet-empty">${message}</div>`;
+  const empty = message =>
+    `<div class="wallet-empty">${message}</div>`;
 
-  $("#cashWalletList").innerHTML = groups.cash.map(card).join("") ||
+  $("#cashWalletList").innerHTML =
+    groups.cash.map(card).join("") ||
     empty("Wallet Cash belum tersedia.");
-  $("#bankWalletList").innerHTML = groups.bank.map(card).join("") ||
+
+  $("#bankWalletList").innerHTML =
+    groups.bank.map(card).join("") ||
     empty("Belum ada rekening bank. Tambahkan rekening pertamamu.");
-  $("#ewalletWalletList").innerHTML = groups.ewallet.map(card).join("") ||
+
+  $("#ewalletWalletList").innerHTML =
+    groups.ewallet.map(card).join("") ||
     empty("Belum ada E-Wallet. Tambahkan dompet digitalmu.");
+
+  bindWalletActions();
+}
+
+
+function bindWalletActions() {
+  [
+    "#cashWalletList",
+    "#bankWalletList",
+    "#ewalletWalletList"
+  ].forEach(selector => {
+    const container = $(selector);
+
+    if (!container || container.dataset.actionsBound) return;
+
+    container.dataset.actionsBound = "true";
+
+    container.addEventListener("click", event => {
+      const button = event.target.closest("[data-wallet-action]");
+
+      if (!button) return;
+
+      const walletId = button.dataset.walletId;
+      const action = button.dataset.walletAction;
+
+      if (action === "edit") {
+        editWallet(walletId);
+      }
+
+      if (action === "delete") {
+        deleteWallet(walletId);
+      }
+    });
+  });
+}
+
+// ==========================================
+// EDIT WALLET
+// ==========================================
+
+function editWallet(walletId) {
+  const wallet = data.wallets.find(w => w.id === walletId);
+
+  if (!wallet) {
+    toast("Wallet tidak ditemukan.");
+    return;
+  }
+
+  openModal(
+    "Edit dompet",
+
+    `
+      <label>
+        Jenis dompet
+        <input
+          type="text"
+          value="${esc(walletTypeName(wallet.type))}"
+          disabled
+        >
+      </label>
+
+      ${field("Nama dompet", "name", "text", wallet.name)}
+
+      ${field(
+        "Saldo awal (Rp)",
+        "balance",
+        "number",
+        String(wallet.balance),
+        'min="0" step="1"'
+      )}
+
+      <p class="muted">
+        Perubahan saldo awal akan memengaruhi saldo tersedia.
+        Transaksi yang sudah tercatat tidak akan diubah.
+      </p>
+    `,
+
+    v => {
+      const newName = String(v.name || "").trim();
+      const newBalance = Number(v.balance);
+
+      if (!newName) {
+        toast("Nama dompet wajib diisi.");
+        return false;
+      }
+
+      if (!Number.isFinite(newBalance) || newBalance < 0) {
+        toast("Saldo awal tidak valid.");
+        return false;
+      }
+
+      if (
+        newBalance !== Number(wallet.balance || 0) &&
+        !confirm(
+          `Ubah saldo awal ${wallet.name} dari ${fmt(wallet.balance)} menjadi ${fmt(newBalance)}?`
+        )
+      ) {
+        return false;
+      }
+
+      wallet.name = newName;
+      wallet.balance = newBalance;
+
+      persist();
+      toast("Dompet berhasil diperbarui.");
+    }
+  );
+}
+
+// ==========================================
+// DELETE WALLET
+// ==========================================
+
+function deleteWallet(walletId) {
+  const wallet = data.wallets.find(w => w.id === walletId);
+
+  if (!wallet) {
+    toast("Wallet tidak ditemukan.");
+    return;
+  }
+
+  if (wallet.type === "cash") {
+    toast("Wallet Cash utama tidak dapat dihapus.");
+    return;
+  }
+
+  const hasTransactions = data.transactions.some(t =>
+    t.walletId === walletId ||
+    t.toWalletId === walletId
+  );
+
+  if (hasTransactions) {
+    toast(
+      "Wallet memiliki riwayat transaksi. Tidak dapat dihapus agar riwayat tetap aman."
+    );
+    return;
+  }
+
+  const balance = walletBalance(wallet);
+
+  if (Math.abs(balance) > 0.001) {
+    toast(
+      `Saldo ${wallet.name} masih ${fmt(balance)}. Kosongkan saldo terlebih dahulu.`
+    );
+    return;
+  }
+
+  const confirmed = confirm(
+    `Hapus wallet ${wallet.name}?\n\nWallet ini tidak memiliki transaksi dan saldonya nol.`
+  );
+
+  if (!confirmed) return;
+
+  data.wallets = data.wallets.filter(w => w.id !== walletId);
+
+  persist();
+  toast("Wallet berhasil dihapus.");
 }
 
 // TRANSACTION DISPLAY
