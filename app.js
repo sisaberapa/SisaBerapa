@@ -378,6 +378,7 @@ function render() {
     '<div class="empty">Belum ada transaksi.</div>';
 
   renderBudgets();
+  renderWallets();
 
   $("#reportMonth").value =
     $("#reportMonth").value || monthNow();
@@ -388,6 +389,48 @@ function render() {
 }
 
 // ==========================================
+// ==========================================
+// WALLET PAGE
+// ==========================================
+
+function renderWallets() {
+  const groups = {
+    cash: data.wallets.filter(w => w.type === "cash"),
+    bank: data.wallets.filter(w => w.type === "bank"),
+    ewallet: data.wallets.filter(w => w.type === "ewallet")
+  };
+
+  const groupTotal = list =>
+    list.reduce((total, wallet) => total + walletBalance(wallet), 0);
+
+  $("#walletTotal").textContent = fmt(totalBalance());
+  $("#walletCount").textContent = `${data.wallets.length} dompet aktif`;
+  $("#cashTotal").textContent = fmt(groupTotal(groups.cash));
+  $("#bankTotal").textContent = fmt(groupTotal(groups.bank));
+  $("#ewalletTotal").textContent = fmt(groupTotal(groups.ewallet));
+
+  const card = wallet => `
+    <article class="wallet-card wallet-${esc(wallet.type)}">
+      <div class="wallet-card-top">
+        <span class="wallet-card-type">${esc(walletTypeName(wallet.type))}</span>
+        <span class="wallet-card-icon">${wallet.type === "cash" ? "◫" : wallet.type === "bank" ? "▤" : "◉"}</span>
+      </div>
+      <strong class="wallet-card-name">${esc(wallet.name)}</strong>
+      <span class="wallet-card-balance">${fmt(walletBalance(wallet))}</span>
+      <span class="wallet-card-caption">Saldo tersedia</span>
+    </article>
+  `;
+
+  const empty = message => `<div class="wallet-empty">${message}</div>`;
+
+  $("#cashWalletList").innerHTML = groups.cash.map(card).join("") ||
+    empty("Wallet Cash belum tersedia.");
+  $("#bankWalletList").innerHTML = groups.bank.map(card).join("") ||
+    empty("Belum ada rekening bank. Tambahkan rekening pertamamu.");
+  $("#ewalletWalletList").innerHTML = groups.ewallet.map(card).join("") ||
+    empty("Belum ada E-Wallet. Tambahkan dompet digitalmu.");
+}
+
 // TRANSACTION DISPLAY
 // ==========================================
 
@@ -600,6 +643,7 @@ function transactionForm() {
 
 $("#quickAdd").onclick = transactionForm;
 $("#addTransaction").onclick = transactionForm;
+$("#addWalletBtn").onclick = () => openFeature("wallet");
 
 // ==========================================
 // BUDGET SYSTEM
