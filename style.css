@@ -30,3 +30,205 @@
 .wallet-empty{grid-column:1/-1;padding:18px;border:1px dashed var(--line);border-radius:14px;color:var(--muted);font-size:12px;text-align:center;background:var(--card)}
 @media(max-width:760px){.wallet-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:480px){.wallet-overview{padding:20px;border-radius:16px}.wallet-overview-copy strong{font-size:27px}.wallet-overview-mark{width:46px;height:46px;font-size:24px}.wallet-grid{grid-template-columns:1fr 1fr;gap:9px}.wallet-card{padding:13px}.wallet-card-balance{font-size:17px}}
+
+/* ==========================================
+   FIX SisaBerapa - WALLET PAGE
+   ========================================== */
+
+/* Pastikan latar belakang memenuhi seluruh layar */
+html {
+  min-height: 100%;
+  background: var(--bg);
+}
+
+body {
+  min-height: 100vh;
+  background: var(--bg);
+  color: var(--text);
+}
+
+/* Ringkasan seluruh wallet */
+#wallets .wallet-overview {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 26px;
+  margin: 8px 0 30px;
+  border-radius: 19px;
+  color: #fff;
+  background: linear-gradient(120deg, #155b4a, #21866a);
+  box-shadow: var(--shadow);
+}
+
+#wallets .wallet-overview-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+#wallets .wallet-overview-copy strong {
+  font-size: 34px;
+  font-weight: 800;
+  letter-spacing: -1px;
+}
+
+#wallets .wallet-overview-copy small {
+  color: #d4eee5;
+  font-size: 12px;
+}
+
+#wallets .wallet-overview-mark {
+  width: 58px;
+  height: 58px;
+  display: grid;
+  place-items: center;
+  border-radius: 17px;
+  background: #ffffff20;
+  font-size: 30px;
+}
+
+/* Kelompok kategori wallet */
+#wallets .wallet-group {
+  margin: 30px 0;
+}
+
+#wallets .wallet-group-head {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+#wallets .wallet-group-head h2 {
+  margin: 0;
+  font-size: 19px;
+}
+
+#wallets .wallet-group-head > strong {
+  color: var(--accent);
+  font-size: 14px;
+}
+
+/* Grid kartu */
+#wallets .wallet-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+/* Kartu wallet */
+#wallets .wallet-card {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 20px;
+  background: var(--card);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  box-shadow: var(--shadow);
+  transition: transform .2s ease, box-shadow .2s ease;
+}
+
+#wallets .wallet-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 12px 28px #00000012;
+}
+
+#wallets .wallet-card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+#wallets .wallet-card-type {
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+}
+
+#wallets .wallet-card-icon {
+  width: 38px;
+  height: 38px;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  background: var(--soft);
+  color: var(--accent);
+  font-size: 19px;
+}
+
+#wallets .wallet-card-name {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+#wallets .wallet-card-balance {
+  font-size: 21px;
+  font-weight: 800;
+  letter-spacing: -.5px;
+  overflow-wrap: anywhere;
+}
+
+#wallets .wallet-card-caption {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+/* Pembeda kategori */
+#wallets .wallet-cash {
+  border-top: 4px solid #16a477;
+}
+
+#wallets .wallet-bank {
+  border-top: 4px solid #4f83c2;
+}
+
+#wallets .wallet-ewallet {
+  border-top: 4px solid #a17ac7;
+}
+
+#wallets .wallet-empty {
+  grid-column: 1 / -1;
+  padding: 22px;
+  text-align: center;
+  color: var(--muted);
+  background: var(--card);
+  border: 1px dashed var(--line);
+  border-radius: 14px;
+}
+
+/* Tampilan tablet dan HP */
+@media (max-width: 760px) {
+  #wallets .wallet-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 480px) {
+  #wallets .wallet-overview {
+    padding: 20px;
+  }
+
+  #wallets .wallet-overview-copy strong {
+    font-size: 27px;
+  }
+
+  #wallets .wallet-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 9px;
+  }
+
+  #wallets .wallet-card {
+    padding: 14px;
+  }
+
+  #wallets .wallet-card-balance {
+    font-size: 17px;
+  }
+}
