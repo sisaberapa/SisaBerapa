@@ -845,7 +845,10 @@ $("#modalForm").onsubmit = e => {
       new FormData(e.target).entries()
     );
 
-    modalAction(values);
+    const result = modalAction(values);
+
+    // Jangan tutup modal jika validasi pada form mengembalikan false.
+    if (result === false) return;
   }
 
   $("#modal").close();
@@ -870,12 +873,29 @@ function openFeature(type) {
       "Tambah dompet",
 
       `
-        ${selectField(
-          "Jenis dompet",
-          "type",
-          ["cash", "bank", "ewallet"],
-          "cash"
-        )}
+        <label>
+          Jenis dompet
+          <select name="type" required>
+            ${
+              data.wallets.some(w => w.type === "cash")
+                ? `
+                  <option value="bank" selected>Bank</option>
+                  <option value="ewallet">E-Wallet</option>
+                `
+                : `
+                  <option value="cash" selected>Cash</option>
+                  <option value="bank">Bank</option>
+                  <option value="ewallet">E-Wallet</option>
+                `
+            }
+          </select>
+        </label>
+
+        ${
+          data.wallets.some(w => w.type === "cash")
+            ? '<p class="muted">Wallet Cash (Tunai) sudah tersedia. Hanya satu wallet Cash yang diperbolehkan.</p>'
+            : '<p class="muted">Wallet Cash hanya dapat dibuat satu kali. Bank dan E-Wallet dapat ditambahkan lebih dari satu.</p>'
+        }
 
         ${field("Nama dompet", "name")}
 
@@ -884,23 +904,40 @@ function openFeature(type) {
           "balance",
           "number",
           "0",
-          'min="0"'
+          'min="0" step="1"'
         )}
       `,
 
       v => {
         const walletType = v.type;
+        const walletName = String(v.name || "").trim();
+        const openingBalance = Number(v.balance);
 
         if (!["cash", "bank", "ewallet"].includes(walletType)) {
           toast("Jenis dompet tidak valid.");
-          return;
+          return false;
+        }
+
+        if (walletType === "cash" && data.wallets.some(w => w.type === "cash")) {
+          toast("Wallet Cash sudah tersedia. Tidak bisa menambahkan Cash lagi.");
+          return false;
+        }
+
+        if (!walletName) {
+          toast("Nama dompet wajib diisi.");
+          return false;
+        }
+
+        if (!Number.isFinite(openingBalance) || openingBalance < 0) {
+          toast("Saldo awal tidak valid.");
+          return false;
         }
 
         data.wallets.push({
           id: crypto.randomUUID(),
-          name: v.name,
+          name: walletName,
           type: walletType,
-          balance: Number(v.balance)
+          balance: openingBalance
         });
 
         persist();
