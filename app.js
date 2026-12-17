@@ -531,28 +531,6 @@ if (txSummary) {
   `;
 }
 
-const txMonthData = monthTx(transactionMonth);
-const txSummary = $("#txMonthSummary");
-
-if (txSummary) {
-  const label = new Date(`${transactionMonth}-01T00:00:00`)
-    .toLocaleDateString("id-ID", {
-      month: "long",
-      year: "numeric"
-    });
-
-  txSummary.innerHTML = `
-    <article class="stat">
-      <span class="muted">Pemasukan ${label}</span>
-      <strong class="positive">${fmt(sum(txMonthData, "income"))}</strong>
-    </article>
-    <article class="stat">
-      <span class="muted">Pengeluaran ${label}</span>
-      <strong class="negative">${fmt(sum(txMonthData, "expense"))}</strong>
-    </article>
-  `;
-}
-
   renderBudgets();
   renderWallets();
   renderGoals();
@@ -2106,7 +2084,10 @@ function drawReport() {
   });
 }
 
-$("#reportMonth").onchange = drawReport;
+$("#reportMonth").onchange = () => {
+  drawReport();
+  updateHeaderPeriodLabel();
+};
 
 // ==========================================
 // MODAL SYSTEM
