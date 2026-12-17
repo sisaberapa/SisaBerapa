@@ -522,6 +522,118 @@ function renderDashboardWidgets(
   }).join("") || '<div class="empty">Belum ada anggaran untuk bulan ini.</div>';
 
   drawDashboardChart(income, expense);
+renderDashboardCategoryBreakdown(monthTransactions, selectedMonth);
+}
+
+function renderDashboardCategoryBreakdown(monthTransactions, selectedMonth) {
+  const canvas = $("#dashboardChart");
+  if (!canvas) return;
+
+  let panel = $("#dashboardCategoryBreakdown");
+
+  if (!panel) {
+    const chartPanel = canvas.closest(".panel") || canvas.parentElement;
+    if (!chartPanel) return;
+
+    chartPanel.insertAdjacentHTML("afterend", `
+      <section class="panel" id="dashboardCategoryBreakdown"
+        style="margin-top:14px;padding:18px;">
+        <div class="section-title" style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+          <div>
+            <h2 style="margin:0;">Pengeluaran per kategori</h2>
+            <p class="muted" id="dashboardCategoryPeriod" style="margin:5px 0 0;">Periode terpilih</p>
+          </div>
+          <strong id="dashboardCategoryTotal"></strong>
+        </div>
+        <div id="dashboardCategoryContent"
+          style="display:flex;align-items:center;gap:24px;flex-wrap:wrap;margin-top:18px;">
+        </div>
+      </section>
+    `);
+
+    panel = $("#dashboardCategoryBreakdown");
+  }
+
+  const categories = {};
+
+  monthTransactions
+    .filter(transaction => transaction.type === "expense")
+    .forEach(transaction => {
+      const category =
+        String(transaction.category || "Lainnya").trim() || "Lainnya";
+
+      categories[category] =
+        (categories[category] || 0) +
+        Math.max(0, Number(transaction.amount || 0));
+    });
+
+  const entries = Object.entries(categories)
+    .filter(([, amount]) => amount > 0)
+    .sort((a, b) => b[1] - a[1]);
+
+  const total = entries.reduce(
+    (sum, [, amount]) => sum + amount, 0
+  );
+
+  const [year, month] = selectedMonth.split("-").map(Number);
+
+  const periodLabel = new Date(year, month - 1, 1)
+    .toLocaleDateString("id-ID", {
+      month: "long",
+      year: "numeric"
+    });
+
+  $("#dashboardCategoryPeriod").textContent = periodLabel;
+  $("#dashboardCategoryTotal").textContent = fmt(total);
+
+  if (!entries.length) {
+    $("#dashboardCategoryContent").innerHTML =
+      '<div class="empty" style="width:100%;">Belum ada pengeluaran pada periode ini.</div>';
+    return;
+  }
+
+  const palette = [
+    "#16a477", "#df626c", "#5b8def", "#b17ad8",
+    "#e5a64b", "#42a5b5", "#8b9b58", "#d17d9b",
+    "#7b8794", "#c28b5b"
+  ];
+
+  let current = 0;
+
+  const stops = entries.map(([category, amount], index) => {
+    const start = current;
+    current += amount / total * 100;
+
+    return `${palette[index % palette.length]} ${start.toFixed(2)}% ${current.toFixed(2)}%`;
+  });
+
+  const legend = entries.map(([category, amount], index) => {
+    const percentage = Math.round(amount / total * 100);
+
+    return `
+      <div style="display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px;padding:9px 0;border-bottom:1px solid var(--border);">
+        <div style="display:flex;align-items:center;gap:9px;min-width:0;">
+          <span style="width:10px;height:10px;flex:0 0 10px;border-radius:50%;background:${palette[index % palette.length]};"></span>
+          <span style="overflow-wrap:anywhere;">${esc(category)}</span>
+        </div>
+        <div style="text-align:right;white-space:nowrap;">
+          <strong>${fmt(amount)}</strong>
+          <small class="muted" style="display:block;">${percentage}%</small>
+        </div>
+      </div>
+    `;
+  }).join("");
+
+  $("#dashboardCategoryContent").innerHTML = `
+    <div role="img" aria-label="Grafik donat pengeluaran berdasarkan kategori"
+      style="position:relative;width:170px;height:170px;flex:0 0 170px;border-radius:50%;background:conic-gradient(${stops.join(",")});">
+      <div style="position:absolute;inset:27px;border-radius:50%;background:var(--panel);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:8px;">
+        <small class="muted">Total keluar</small>
+        <strong style="font-size:15px;">${fmt(total)}</strong>
+      </div>
+    </div>
+    <div style="flex:1 1 230px;min-width:0;">${legend}</div>
+  `;
 }
 
 function drawDashboardChart(income, expense) {
